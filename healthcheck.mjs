@@ -14,7 +14,10 @@ const CRONS = 'https://o4512544618708992.ingest.us.sentry.io/api/451257293104742
 const SCHEDULE = '17 */6 * * *';  // keep in sync with the workflow's cron
 
 async function get(url, what) {
-  const r = await fetch(url, { signal: AbortSignal.timeout(30000) });
+  const r = await fetch(url, { signal: AbortSignal.timeout(30000) }).catch(err => {
+    // Node's bare "fetch failed" hides the real cause (DNS, TLS, timeout).
+    throw new Error(`${what}: ${err.cause?.message || err.message} for ${url}`);
+  });
   if (!r.ok) throw new Error(`${what}: HTTP ${r.status} from ${url}`);
   return r;
 }
