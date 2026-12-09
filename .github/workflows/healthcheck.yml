@@ -2,7 +2,7 @@ name: Health check
 
 on:
   schedule:
-    - cron: '17 */6 * * *'  # keep in sync with SCHEDULE in healthcheck.mjs
+    - cron: '17 */3 * * *'  # keep in sync with SCHEDULE in healthcheck.mjs
   workflow_dispatch:
 
 permissions:

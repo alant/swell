@@ -11,7 +11,7 @@ const WMS = 'https://thredds.cdip.ucsd.edu/thredds/wms/cdip/model/MOP_grids/CA_0
 const BBOX = '-122.995,35.995,-121.095,37.295';  // Monterey Bay, as in index.html
 // Public DSN parts of the hao-iv/swell Sentry project (same DSN the page uses).
 const CRONS = 'https://o4512544618708992.ingest.us.sentry.io/api/4512572931047424/cron/swell-healthcheck/1402a127ae908d26c855052239563788/';
-const SCHEDULE = '17 */6 * * *';  // keep in sync with the workflow's cron
+const SCHEDULE = '17 */3 * * *';  // keep in sync with the workflow's cron
 
 async function get(url, what) {
   const r = await fetch(url, { signal: AbortSignal.timeout(30000) }).catch(err => {
@@ -81,9 +81,12 @@ async function checkIn(status) {
       monitor_config: {
         schedule: { type: 'crontab', value: SCHEDULE },
         timezone: 'UTC',
-        checkin_margin: 60,          // GitHub's scheduled runs are often late
+        // GitHub runs scheduled workflows late, and now and then skips one, so a single late, skipped
+        // or failed run (or a brief CDIP blip) shouldn't alert. 4 in a row (~12h) is a real outage; this is
+        // a convenience page, so half a day to notice is fine.
+        checkin_margin: 90,
         max_runtime: 10,
-        failure_issue_threshold: 2,  // ignore a single CDIP blip; alert after ~12h of failures
+        failure_issue_threshold: 4,
         recovery_threshold: 1,
       },
     }),
