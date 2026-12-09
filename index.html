@@ -12,9 +12,13 @@
 <script src="https://browser.sentry-cdn.com/11.25.0/bundle.min.js"
   integrity="sha384-tN4EKqD/4hG+DvCoU5G6+6Xxf6BXgqAD1XkPrJdTbj/6MhJPvYODU7aXOd8m0Qaq" crossorigin="anonymous"></script>
 <script>
+  // Crawlers and headless browsers often abort third-party requests, so their failures aren't outages.
+  // "Nexus 5X Build/MMB29P" is the device string of Google's smartphone crawler, which doesn't always say "Googlebot".
+  const BOT = navigator.webdriver || /bot|crawl|spider|slurp|lighthouse|headless|Google-|Nexus 5X Build\/MMB29P/i.test(navigator.userAgent);
   window.Sentry && Sentry.init({
     dsn: 'https://1402a127ae908d26c855052239563788@o4512544618708992.ingest.us.sentry.io/4512572931047424',
     environment: /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'development' : 'production',
+    beforeSend: event => BOT ? null : event,
   });
 </script>
 <meta charset="utf-8">
@@ -346,17 +350,33 @@ function urls(time) {
   };
 }
 
-// Report data-source problems to Sentry. Each kind of failure is sent at most once per
-// page load, so one CDIP outage doesn't send one event per image.
+// Report data-source problems to Sentry. Each kind of failure is sent at most once per page load and
+// grouped into one issue per source. `error` means the source looks broken (worth an alert); `warning`
+// means it may only be this visitor's connection. The scheduled health check is the main outage alarm.
 const reported = new Set();
-function report(kind, message, extra) {
+function report(kind, message, extra, level = 'error') {
   console.warn(message, extra || '');
-  if (!window.Sentry || reported.has(kind) || !navigator.onLine) return;
+  if (!window.Sentry || BOT || reported.has(kind) || !navigator.onLine) return;
   reported.add(kind);
-  Sentry.captureMessage(message, { level: 'error', tags: { source: kind, region: state.region, layer: state.layer }, extra });
+  Sentry.captureMessage(message, { level, fingerprint: ['data-source', kind],
+    tags: { source: kind, region: state.region, layer: state.layer }, extra });
 }
+// A failed image is retried once. A source is reported only when 3 of its images have failed and none
+// has loaded, so a dropped request stays quiet but a CDIP outage or URL change still gets through.
+const imgStats = {};
 function watch(img, kind) {
-  img.addEventListener('error', () => report(kind, `CDIP ${kind} image failed to load`, { url: img.src }));
+  const s = imgStats[kind] ||= { ok: 0, fail: 0 };
+  img.addEventListener('load', () => s.ok++);
+  img.addEventListener('error', () => {
+    if (!img.dataset.retried) {
+      img.dataset.retried = '1';
+      const src = img.src;
+      setTimeout(() => { img.src = src; }, 3000);
+      return;
+    }
+    s.fail++;
+    if (s.fail >= 3 && s.ok === 0) report(kind, `CDIP ${kind} images are not loading`, { url: img.src, failed: s.fail });
+  });
   return img;
 }
 
@@ -514,7 +534,21 @@ function midnight(ms) {
   return m;
 }
 
-const fetchJson = url => fetch(url).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+// Network failures get one retry, and if they persist they're only a warning: they're usually the
+// visitor's connection or a blocker. A response that arrives but is wrong (an HTTP error status, or
+// a body we can't use) points at the provider, so callers report it as an error.
+async function fetchJson(url, tries = 2) {
+  let r;
+  try { r = await fetch(url); }
+  catch (err) {
+    if (tries > 1) { await new Promise(res => setTimeout(res, 2000)); return fetchJson(url, tries - 1); }
+    err.network = true;
+    throw err;
+  }
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+const severity = err => err.network ? 'warning' : 'error';
 
 function loadConditions() {
   if (!times.length) return;
@@ -535,7 +569,7 @@ function loadConditions() {
     if (!j.predictions?.length) throw new Error(j.error?.message || 'no predictions');
     return j.predictions.map(p => ({ t: Date.parse(p.t.replace(' ', 'T') + 'Z'), v: +p.v, high: p.type === 'H' }));
   }).then(v => done('tides', v), err => {
-    report('tides', 'NOAA tide predictions failed to load', { station: spot.tide, error: err.message });
+    report('tides', 'NOAA tide predictions failed to load', { station: spot.tide, error: err.message }, severity(err));
     done('tides', err);
   });
 
@@ -550,7 +584,7 @@ function loadConditions() {
     const nights = [[-Infinity, rise[0]], ...set.map((s, i) => [s, rise[i + 1] ?? Infinity])];
     return { h, nights, at: new Map(h.time.map((t, i) => [t * 1000, i])) };
   }).then(v => done('wx', v), err => {
-    report('weather', 'Open-Meteo weather failed to load', { spot: state.spot, error: err.message });
+    report('weather', 'Open-Meteo weather failed to load', { spot: state.spot, error: err.message }, severity(err));
     done('wx', err);
   });
 
@@ -574,7 +608,7 @@ function loadConditions() {
     if (f == null) throw new Error(j.reason || 'no sea surface temperature');
     return { f, model: true };
   })).then(v => done('water', v), err => {
-    report('water', 'Water temperature failed to load', { spot: state.spot, error: err.message });
+    report('water', 'Water temperature failed to load', { spot: state.spot, error: err.message }, severity(err));
     done('water', err);
   });
 }
@@ -756,14 +790,14 @@ function fillConditions() {
 
 // Ask CDIP's THREDDS server which forecast times currently exist (it sends CORS headers).
 async function loadTimes() {
-  const meta = await fetch(`${WMS}?REQUEST=GetMetadata&item=layerDetails&layerName=waveHs`).then(r => r.json());
+  const meta = await fetchJson(`${WMS}?REQUEST=GetMetadata&item=layerDetails&layerName=waveHs`);
   const days = [];
   for (const [y, months] of Object.entries(meta.datesWithData))
     for (const [m, ds] of Object.entries(months))  // months are 0-based
       for (const d of ds) days.push(`${y}-${String(+m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
   const steps = await Promise.all(days.map(day =>
-    fetch(`${WMS}?REQUEST=GetMetadata&item=timesteps&layerName=waveHs&day=${day}`)
-      .then(r => r.json()).then(j => j.timesteps.map(s => `${day}T${s.replace('.000', '')}`))));
+    fetchJson(`${WMS}?REQUEST=GetMetadata&item=timesteps&layerName=waveHs&day=${day}`)
+      .then(j => j.timesteps.map(s => `${day}T${s.replace('.000', '')}`))));
   return steps.flat().sort();
 }
 
@@ -782,7 +816,8 @@ loadTimes().then(t => {
     loadConditions();
   })
   .catch(err => {
-    if (window.Sentry && navigator.onLine) Sentry.captureException(err, { tags: { source: 'cdip-metadata' } });
+    if (window.Sentry && !BOT && navigator.onLine)
+      Sentry.captureException(err, { level: severity(err), fingerprint: ['data-source', 'cdip-metadata'], tags: { source: 'cdip-metadata' } });
     $('subtitle').textContent = '';
     $('status').innerHTML = `Couldn't load forecast times from CDIP (${err.message}). Try <a href="https://cdip.ucsd.edu/m/forecast/">cdip.ucsd.edu/m/forecast</a> directly.`;
   });
