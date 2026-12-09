@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en">
+<head>
+<!-- Google tag (gtag.js) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-2C6GZ60BVJ"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-2C6GZ60BVJ');
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swell Forecast Summary</title>
+<meta name="description" content="All CDIP wave-model forecast frames for a region on one page. Data from CDIP / Scripps Institution of Oceanography.">
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #14202b; --muted: #5b6875;
+    --line: #dde2e7; --accent: #00589c; --map-bg: #d3d3d3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f151b; --panel: #18212a; --ink: #e6edf3; --muted: #9aa7b3; --line: #2a3642; --accent: #6cb6ff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { padding: 16px 16px 8px; max-width: 1400px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 0 0 2px; }
+  .sub { color: var(--muted); margin: 0 0 12px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: end; }
+  .controls label { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); gap: 2px; }
+  select { font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--panel); color: var(--ink); }
+  .check { flex-direction: row !important; align-items: center; gap: 6px !important; font-size: 13px !important; color: var(--ink) !important; padding-bottom: 6px; }
+  main { max-width: 1400px; margin: 0 auto; padding: 0 16px 24px; }
+  .legend { margin: 14px 0 6px; max-width: 640px; }
+  .legend .title { font-weight: 600; margin-bottom: 4px; }
+  .legend .bar { height: 16px; border: 1px solid var(--line); background-size: 100% 100%; }
+  .legend .ticks { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .status { color: var(--muted); margin: 8px 0; }
+  .day { margin-top: 14px; }
+  .day h2 { font-size: 15px; margin: 0 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+  .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 420px) { .grid { grid-template-columns: 1fr; } }
+  figure { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  figure.empty { visibility: hidden; }
+  figcaption { font-size: 12px; font-weight: 600; padding: 4px 6px; font-variant-numeric: tabular-nums;
+    display: flex; justify-content: space-between; }
+  figcaption .hr { color: var(--muted); font-weight: 500; }
+  .map { position: relative; background: var(--map-bg); cursor: zoom-in; }
+  .map img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .map img.base { position: relative; height: auto; }
+  .lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: none;
+    align-items: center; justify-content: center; padding: 16px; z-index: 10; flex-direction: column; gap: 8px; }
+  .lightbox.open { display: flex; }
+  .lightbox .map { width: min(96vw, calc(88vh * var(--ar, 1))); cursor: zoom-out; }
+  .lightbox .cap { color: #fff; font-weight: 600; display: flex; gap: 16px; align-items: center; }
+  .lightbox button { font: inherit; background: #fff2; color: #fff; border: 1px solid #fff5; border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+  footer { max-width: 1400px; margin: 0 auto; padding: 12px 16px 32px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Monterey Bay Swell Forecast</h1>
+  <p class="sub" id="subtitle">Loading forecast…</p>
+  <div class="controls">
+    <label>Region
+      <select id="region">
+        <option value="mb">Monterey Bay</option>
+        <option value="sf">San Francisco</option>
+        <option value="nocal">N. California</option>
+        <option value="cencal">Central Coast</option>
+        <option value="socal">S. California</option>
+        <option value="ca">California</option>
+      </select>
+    </label>
+    <label>Parameter
+      <select id="layer">
+        <option value="waveHs">Wave height (Hs)</option>
+        <option value="waveTp">Peak period (Tp)</option>
+        <option value="waveDp">Peak direction (Dp)</option>
+        <option value="waveTa">Average period (Ta)</option>
+      </select>
+    </label>
+    <label>Hs scale max
+      <select id="high">
+        <option value="5">5 ft</option><option value="10">10 ft</option><option value="15">15 ft</option>
+        <option value="20">20 ft</option><option value="25">25 ft</option><option value="30">30 ft</option>
+        <option value="40">40 ft</option><option value="50">50 ft</option>
+      </select>
+    </label>
+    <label>Color bands
+      <select id="bands"><option>10</option><option>20</option><option>100</option></select>
+    </label>
+    <label>Time zone
+      <select id="tz">
+        <option value="America/Los_Angeles">Pacific</option>
+        <option value="UTC">UTC</option>
+      </select>
+    </label>
+    <label class="check"><input type="checkbox" id="arrows"> Direction arrows</label>
+  </div>
+</header>
+
+<main>
+  <div class="legend">
+    <div class="title" id="legendTitle"></div>
+    <div class="bar" id="legendBar"></div>
+    <div class="ticks" id="legendTicks"></div>
+  </div>
+  <div class="status" id="status"></div>
+  <div id="days"></div>
+</main>
+
+<div class="lightbox" id="lightbox">
+  <div class="cap"><button id="prev" aria-label="Previous">◀</button><span id="lbCap"></span><button id="next" aria-label="Next">▶</button></div>
+  <div class="map" id="lbMap"></div>
+</div>
+
+<footer>
+  Forecast data and map imagery: <a href="https://cdip.ucsd.edu/m/forecast/" target="_blank" rel="noopener">Coastal Data Information Program (CDIP)</a>,
+  Scripps Institution of Oceanography, UC San Diego, funded by the U.S. Army Corps of Engineers and California State Parks Division of Boating and Waterways.
+  Images are loaded live from CDIP's servers (<code>thredds.cdip.ucsd.edu</code>, <code>cdip.ucsd.edu</code>). CDIP labels these model outputs as experimental.
+  This page is an unofficial viewer that is not affiliated with CDIP. For official products, see <a id="cdipLink" href="https://cdip.ucsd.edu/m/forecast/" target="_blank" rel="noopener">CDIP's forecast page</a>.
+</footer>
+
+<script>
+const WMS = 'https://thredds.cdip.ucsd.edu/thredds/wms/cdip/model/MOP_grids/CA_0.01_forecast.nc';
+const DATASET = 'CA_0.01_forecast';
+
+// Bounding boxes and native pixel sizes copied from cdip.ucsd.edu/m/forecast/
+const REGIONS = {
+  mb:     { name: 'Monterey Bay',       bbox: [-122.995, 35.995, -121.095, 37.295], w: 382, h: 327 },
+  sf:     { name: 'San Francisco',      bbox: [-123.995, 37.005, -121.505, 39.105], w: 500, h: 533 },
+  nocal:  { name: 'Northern California',bbox: [-124.985, 38.995, -122.995, 41.995], w: 398, h: 792 },
+  cencal: { name: 'Central Coast',      bbox: [-121.995, 33.995, -120.255, 36.195], w: 350, h: 540 },
+  socal:  { name: 'Southern California',bbox: [-120.995, 32.305, -117.005, 34.795], w: 800, h: 600 },
+  ca:     { name: 'California',         bbox: [-124.985, 32.245, -117.005, 41.995], w: 799, h: 1224 },
+};
+
+const LAYERS = {
+  waveHs: { label: 'Significant Wave Height', range: s => [0, s.high * 0.3048], unit: 'ft',
+            tick: v => (v / 0.3048).toFixed(0) },
+  waveTp: { label: 'Peak Period', range: () => [5, 25], unit: 's', tick: v => v.toFixed(0) },
+  waveDp: { label: 'Peak Direction', range: () => [0, 360], unit: '°', tick: v => v.toFixed(0) },
+  waveTa: { label: 'Average Period', range: () => [5, 25], unit: 's', tick: v => v.toFixed(0) },
+};
+
+const $ = id => document.getElementById(id);
+const DEFAULTS = { region: 'mb', layer: 'waveHs', high: '20', bands: '10', tz: 'America/Los_Angeles', arrows: '1' };
+const state = { ...DEFAULTS };
+for (const [k, v] of new URLSearchParams(location.search)) if (k in state) state[k] = v;
+
+let times = [];
+let frames = [];  // flat list for lightbox navigation
+let lbIndex = -1;
+
+function syncControls() {
+  for (const k of ['region', 'layer', 'high', 'bands', 'tz']) $(k).value = state[k];
+  $('arrows').checked = state.arrows === '1';
+  $('high').closest('label').style.display = state.layer === 'waveHs' ? '' : 'none';
+}
+
+function saveUrl() {
+  const p = new URLSearchParams();
+  for (const k in state) if (state[k] !== DEFAULTS[k]) p.set(k, state[k]);
+  history.replaceState(null, '', p.toString() ? '?' + p : location.pathname);
+}
+
+function q(params) { return Object.entries(params).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&'); }
+
+// Render images at 2x the native size so they stay sharp on hi-dpi screens.
+const SCALE = 2;
+
+function urls(time) {
+  const r = REGIONS[state.region];
+  const L = LAYERS[state.layer];
+  const [lo, hi] = L.range(state);
+  const W = r.w * SCALE, H = r.h * SCALE, bbox = r.bbox.join(',');
+  return {
+    wave: WMS + '?' + q({
+      SERVICE: 'WMS', VERSION: '1.1.1', REQUEST: 'GetMap', LAYERS: state.layer,
+      STYLES: 'default-scalar/cdip', COLORSCALERANGE: lo + ',' + hi, NUMCOLORBANDS: state.bands,
+      LOGSCALE: 'false', TRANSPARENT: 'true', FORMAT: 'image/png', SRS: 'EPSG:4326',
+      BBOX: bbox, WIDTH: W, HEIGHT: H, TIME: time,
+    }),
+    arrows: 'https://cdip.ucsd.edu/mops/Dp_vector_map.gd?' + q({
+      BBOX: bbox, DATASET, WIDTH: W, HEIGHT: H, VCOLOR: 'black',
+      VSPACING: 30 * SCALE, VWIDTH: SCALE, VLENGTH: 20 * SCALE, TIME: time,
+    }),
+    coast: 'https://cdip.ucsd.edu/mops/coastline_map.gd?' + q({
+      WMS: 'WorldMap', LAYERS: 'Countries,Topography,Hillshading,Waterbodies,Rivers,Borders,Cities',
+      FORMAT: 'image/png', SERVICE: 'WMS', VERSION: '1.1.1', REQUEST: 'GetMap', STYLES: '',
+      TRANSPARENT: 'true', SRS: 'EPSG:4326', BBOX: bbox, WIDTH: W, HEIGHT: H,
+    }),
+  };
+}
+
+function mapEl(time) {
+  const u = urls(time);
+  const r = REGIONS[state.region];
+  const d = document.createElement('div');
+  d.className = 'map';
+  d.style.setProperty('--ar', r.w / r.h);
+  // The base image holds the aspect ratio; overlays are absolutely positioned on top.
+  const base = new Image(); base.className = 'base'; base.loading = 'lazy'; base.alt = 'Forecast map ' + time;
+  base.width = r.w; base.height = r.h; base.src = u.wave;
+  d.append(base);
+  if (state.arrows === '1') {
+    const a = new Image(); a.loading = 'lazy'; a.alt = ''; a.src = u.arrows; d.append(a);
+  }
+  const c = new Image(); c.loading = 'lazy'; c.alt = ''; c.src = u.coast; d.append(c);
+  return d;
+}
+
+function fmt(time, opts) {
+  return new Intl.DateTimeFormat('en-US', { timeZone: state.tz, ...opts }).format(new Date(time));
+}
+function tzAbbr(time) {
+  return new Intl.DateTimeFormat('en-US', { timeZone: state.tz, timeZoneName: 'short' })
+    .formatToParts(new Date(time)).find(p => p.type === 'timeZoneName').value;
+}
+function hhmm(time) { return fmt(time, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }); }
+function dayKey(time) { return fmt(time, { year: 'numeric', month: '2-digit', day: '2-digit' }); }
+
+function renderLegend() {
+  const L = LAYERS[state.layer];
+  const [lo, hi] = L.range(state);
+  $('legendTitle').textContent = `${L.label} (${L.unit === '°' ? 'degrees' : L.unit})`;
+  $('legendBar').style.backgroundImage =
+    `url("${WMS}?REQUEST=GetLegendGraphic&LAYER=${state.layer}&PALETTE=cdip&COLORBARONLY=true&NUMCOLORBANDS=${state.bands}&WIDTH=1000&HEIGHT=1&VERTICAL=false")`;
+  const n = 10;
+  $('legendTicks').innerHTML = Array.from({ length: n + 1 }, (_, i) => `<span>${L.tick(lo + (hi - lo) * i / n)}</span>`).join('');
+}
+
+function render() {
+  syncControls();
+  saveUrl();
+  renderLegend();
+  const r = REGIONS[state.region];
+  $('title').textContent = `${r.name} Swell Forecast`;
+  $('cdipLink').href = `https://cdip.ucsd.edu/m/forecast/?wave_model=${state.region}&layer=${state.layer}`;
+  const container = $('days');
+  container.innerHTML = '';
+  frames = [];
+  if (!times.length) return;
+
+  const t0 = new Date(times[0]).getTime();
+  $('subtitle').textContent =
+    `Model run starting ${fmt(times[0], { weekday: 'short', month: 'short', day: 'numeric' })} ${hhmm(times[0])} ${tzAbbr(times[0])} · ` +
+    `${times.length} frames, every 6 hours, through ${fmt(times.at(-1), { weekday: 'short', month: 'short', day: 'numeric' })} ${hhmm(times.at(-1))} ${tzAbbr(times.at(-1))}`;
+
+  // Group frames by local calendar day, one row per day.
+  const groups = new Map();
+  for (const t of times) {
+    const k = dayKey(t);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(t);
+  }
+  const perRow = 4;
+  for (const [, ts] of groups) {
+    const sec = document.createElement('section');
+    sec.className = 'day';
+    sec.innerHTML = `<h2>${fmt(ts[0], { weekday: 'long', month: 'long', day: 'numeric' })}</h2>`;
+    const grid = document.createElement('div');
+    grid.className = 'grid';
+    // Leading blanks keep each time of day in the same column across rows (first day starts mid-day).
+    const firstHour = Number(hhmm(ts[0]).slice(0, 2));
+    const blanks = ts.length < perRow && frames.length === 0 ? Math.min(perRow - ts.length, Math.floor(firstHour / 6)) : 0;
+    for (let i = 0; i < blanks; i++) { const f = document.createElement('figure'); f.className = 'empty'; grid.append(f); }
+    for (const t of ts) {
+      const idx = frames.length;
+      const hrs = Math.round((new Date(t).getTime() - t0) / 3.6e6);
+      const caption = `${fmt(t, { weekday: 'short' })} ${hhmm(t)} ${tzAbbr(t)}`;
+      frames.push({ t, caption: `${hrs}hr · ${caption}` });
+      const fig = document.createElement('figure');
+      fig.innerHTML = `<figcaption><span>${caption}</span><span class="hr">${hrs}hr</span></figcaption>`;
+      const m = mapEl(t);
+      m.addEventListener('click', () => openLightbox(idx));
+      fig.append(m);
+      grid.append(fig);
+    }
+    sec.append(grid);
+    container.append(sec);
+  }
+}
+
+function openLightbox(i) {
+  lbIndex = (i + frames.length) % frames.length;
+  const f = frames[lbIndex];
+  $('lbCap').textContent = f.caption;
+  const m = mapEl(f.t);
+  m.querySelectorAll('img').forEach(img => img.loading = 'eager');
+  $('lbMap').replaceWith(m); m.id = 'lbMap';
+  m.addEventListener('click', closeLightbox);
+  $('lightbox').classList.add('open');
+}
+function closeLightbox() { $('lightbox').classList.remove('open'); lbIndex = -1; }
+$('prev').onclick = e => { e.stopPropagation(); openLightbox(lbIndex - 1); };
+$('next').onclick = e => { e.stopPropagation(); openLightbox(lbIndex + 1); };
+$('lightbox').addEventListener('click', e => { if (e.target === $('lightbox')) closeLightbox(); });
+document.addEventListener('keydown', e => {
+  if (lbIndex < 0) return;
+  if (e.key === 'Escape') closeLightbox();
+  if (e.key === 'ArrowLeft') openLightbox(lbIndex - 1);
+  if (e.key === 'ArrowRight') openLightbox(lbIndex + 1);
+});
+
+for (const k of ['region', 'layer', 'high', 'bands', 'tz'])
+  $(k).addEventListener('change', e => { state[k] = e.target.value; render(); });
+$('arrows').addEventListener('change', e => { state.arrows = e.target.checked ? '1' : '0'; render(); });
+
+// Ask CDIP's THREDDS server which forecast times currently exist (it sends CORS headers).
+async function loadTimes() {
+  const meta = await fetch(`${WMS}?REQUEST=GetMetadata&item=layerDetails&layerName=waveHs`).then(r => r.json());
+  const days = [];
+  for (const [y, months] of Object.entries(meta.datesWithData))
+    for (const [m, ds] of Object.entries(months))  // months are 0-based
+      for (const d of ds) days.push(`${y}-${String(+m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
+  const steps = await Promise.all(days.map(day =>
+    fetch(`${WMS}?REQUEST=GetMetadata&item=timesteps&layerName=waveHs&day=${day}`)
+      .then(r => r.json()).then(j => j.timesteps.map(s => `${day}T${s.replace('.000', '')}`))));
+  return steps.flat().sort();
+}
+
+syncControls();
+renderLegend();
+loadTimes().then(t => { times = t; $('status').textContent = ''; render(); })
+  .catch(err => {
+    $('subtitle').textContent = '';
+    $('status').innerHTML = `Couldn't load forecast times from CDIP (${err.message}). Try <a href="https://cdip.ucsd.edu/m/forecast/">cdip.ucsd.edu/m/forecast</a> directly.`;
+  });
+</script>
+</body>
+</html>
