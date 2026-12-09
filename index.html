@@ -365,8 +365,10 @@ function report(kind, message, extra, level = 'error') {
   Sentry.captureMessage(message, { level, fingerprint: ['data-source', kind],
     tags: { source: kind, region: state.region, layer: state.layer }, extra });
 }
-// A failed image is retried once. A source is reported only when 3 of its images have failed and none
-// has loaded, so a dropped request stays quiet but a CDIP outage or URL change still gets through.
+// A failed image is retried once, and a source is reported only when 3 of its images have failed and none
+// has loaded. Even then it's a warning: CDIP's image hosts sit behind a sticky load balancer (AWSALB
+// cookie), so one browser can fail every overlay while everyone else is fine. The scheduled health
+// check loads the same images and raises the alarm when they're broken for everyone.
 const imgStats = {};
 function watch(img, kind) {
   const s = imgStats[kind] ||= { ok: 0, fail: 0 };
@@ -379,7 +381,7 @@ function watch(img, kind) {
       return;
     }
     s.fail++;
-    if (s.fail >= 3 && s.ok === 0) report(kind, `CDIP ${kind} images are not loading`, { url: img.src, failed: s.fail });
+    if (s.fail >= 3 && s.ok === 0) report(kind, `CDIP ${kind} images are not loading`, { url: img.src, failed: s.fail }, 'warning');
   });
   return img;
 }
