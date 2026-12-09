@@ -285,14 +285,15 @@ const LAYERS = {
 
 const $ = id => document.getElementById(id);
 const DEFAULTS = { region: 'mb', spot: '', layer: 'waveHs', high: '20', bands: '10', tz: 'America/Los_Angeles', wind: 'mph', arrows: '1' };
-// The region, and the spot last picked in each region, are remembered in this browser.
+// Every control, and the spot last picked in each region, is remembered in this browser.
 // Values in the URL (shared links) win over them.
 const PREFS = 'swell.prefs';
+const SAVED = ['region', 'layer', 'high', 'bands', 'tz', 'wind', 'arrows'];
 const state = { ...DEFAULTS };
 let picks = {};  // region -> spot picked there
 try {
   const p = JSON.parse(localStorage.getItem(PREFS)) || {};
-  if (typeof p.region === 'string') state.region = p.region;
+  for (const k of SAVED) if (typeof p[k] === 'string') state[k] = p[k];
   if (p.picks && typeof p.picks === 'object') picks = p.picks;
 } catch {}
 for (const [k, v] of new URLSearchParams(location.search)) if (k in state) state[k] = v;
@@ -302,6 +303,9 @@ if (!(state.region in REGIONS)) state.region = DEFAULTS.region;
 if (!(state.layer in LAYERS)) state.layer = DEFAULTS.layer;
 if (!REGIONS[state.region].spots.includes(state.spot)) state.spot = REGIONS[state.region].spot;
 if (!['mph', 'kt', 'kmh'].includes(state.wind)) state.wind = DEFAULTS.wind;
+if (!['0', '1'].includes(state.arrows)) state.arrows = DEFAULTS.arrows;
+for (const k of ['high', 'bands', 'tz'])  // a saved value whose option no longer exists
+  if (![...$(k).options].some(o => o.value === state[k])) state[k] = DEFAULTS[k];
 
 let times = [];
 let frames = [];  // flat list for lightbox navigation
@@ -318,7 +322,7 @@ function saveUrl() {
   const p = new URLSearchParams();
   for (const k in state) if (state[k] !== DEFAULTS[k] && !(k === 'spot' && state.spot === REGIONS[state.region].spot)) p.set(k, state[k]);
   history.replaceState(null, '', p.toString() ? '?' + p : location.pathname);
-  try { localStorage.setItem(PREFS, JSON.stringify({ region: state.region, picks })); } catch {}
+  try { localStorage.setItem(PREFS, JSON.stringify({ ...Object.fromEntries(SAVED.map(k => [k, state[k]])), picks })); } catch {}
 }
 
 function q(params) { return Object.entries(params).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&'); }
