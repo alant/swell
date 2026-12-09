@@ -1,6 +1,6 @@
 // Scheduled health check (run by .github/workflows/healthcheck.yml).
-// Checks that the live site is up and that every CDIP endpoint the page depends on still
-// answers the way the page expects, then reports the result to a Sentry cron monitor.
+// Checks that the live site is up and that every CDIP, NOAA tide and Open-Meteo endpoint the page
+// depends on still answers the way the page expects, then reports the result to a Sentry cron monitor.
 // Sentry alerts when a check fails, and also when check-ins stop arriving
 // (e.g. GitHub disabled the scheduled workflow).
 //
@@ -51,6 +51,23 @@ async function checks() {
   await expectPng(`https://cdip.ucsd.edu/mops/coastline_map.gd?WMS=WorldMap&LAYERS=Countries,Topography` +
     `&FORMAT=image/png&SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&STYLES=&TRANSPARENT=true&SRS=EPSG:4326` +
     `&BBOX=${BBOX}&WIDTH=382&HEIGHT=327`, 'coastline');
+
+  // Tide and weather sources for the default spot (Santa Cruz), with the same parameters the page sends.
+  const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const tides = await (await get('https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?product=predictions' +
+    `&application=swell.ahtang.com&station=9413745&datum=MLLW&units=english&time_zone=gmt&format=json&interval=hilo&begin_date=${today}&range=48`,
+    'tides')).json();
+  if (!tides.predictions?.length) throw new Error(`tides: no predictions (${tides.error?.message || 'empty response'})`);
+  const wx = await (await get('https://api.open-meteo.com/v1/forecast?latitude=36.951&longitude=-122.026&timezone=auto' +
+    '&timeformat=unixtime&hourly=temperature_2m,weather_code,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m' +
+    '&daily=sunrise,sunset&temperature_unit=fahrenheit&past_days=2&forecast_days=7', 'weather')).json();
+  if (!wx.hourly?.time?.length) throw new Error('weather: no hourly data');
+  const sst = await (await get('https://marine-api.open-meteo.com/v1/marine?latitude=36.951&longitude=-122.026' +
+    '&current=sea_surface_temperature&temperature_unit=fahrenheit', 'water temperature (model)')).json();
+  if (sst.current?.sea_surface_temperature == null) throw new Error('water temperature (model): no value');
+  // A single NOAA sensor dropping out is expected (the page falls back to the model), so only check the API answers.
+  await get('https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?product=water_temperature&application=swell.ahtang.com' +
+    '&station=9413450&date=latest&units=english&time_zone=gmt&format=json', 'water temperature (NOAA)');
   return `ok, forecast through ${last}`;
 }
 

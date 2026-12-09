@@ -24,10 +24,10 @@
 <style>
   :root {
     --bg: #f6f7f9; --panel: #ffffff; --ink: #14202b; --muted: #5b6875;
-    --line: #dde2e7; --accent: #00589c; --map-bg: #d3d3d3;
+    --line: #dde2e7; --accent: #00589c; --map-bg: #d3d3d3; --night: rgba(20, 32, 43, .06);
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #0f151b; --panel: #18212a; --ink: #e6edf3; --muted: #9aa7b3; --line: #2a3642; --accent: #6cb6ff; }
+    :root { --bg: #0f151b; --panel: #18212a; --ink: #e6edf3; --muted: #9aa7b3; --line: #2a3642; --accent: #6cb6ff; --night: rgba(0, 0, 0, .28); }
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink);
@@ -41,7 +41,13 @@
     background: var(--panel); color: var(--ink); }
   .check { flex-direction: row !important; align-items: center; gap: 6px !important; font-size: 13px !important; color: var(--ink) !important; padding-bottom: 6px; }
   main { max-width: 1400px; margin: 0 auto; padding: 0 16px 24px; }
-  .legend { margin: 14px 0 6px; max-width: 640px; }
+  .top { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: flex-end; margin: 14px 0 6px; }
+  .legend { flex: 1 1 360px; max-width: 640px; }
+  .water { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; min-width: 200px; max-width: 320px; }
+  .water .k { font-size: 12px; color: var(--muted); }
+  .water .v { font-size: 22px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .water .v small { font-size: 13px; font-weight: 500; color: var(--muted); }
+  .water .s { font-size: 11px; color: var(--muted); }
   .legend .title { font-weight: 600; margin-bottom: 4px; }
   .legend .bar { height: 16px; border: 1px solid var(--line); background-size: 100% 100%; }
   .legend .ticks { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -65,6 +71,35 @@
   .lightbox .map { width: min(96vw, calc(88vh * var(--ar, 1))); cursor: zoom-out; }
   .lightbox .cap { color: #fff; font-weight: 600; display: flex; gap: 16px; align-items: center; }
   .lightbox button { font: inherit; background: #fff2; color: #fff; border: 1px solid #fff5; border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+  /* Per-day conditions strip: tide curve on top, wind below, sharing one time axis. */
+  .conds { margin-top: 24px; }
+  .conds h2 { font-size: 15px; margin: 0; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+  .conds .note { margin: 6px 0 10px; }
+  .crow { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 10px; align-items: center; margin-bottom: 8px; }
+  .crow .d { font-weight: 600; font-size: 13px; }
+  @media (max-width: 600px) { .crow { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
+  .cond { position: relative; touch-action: pan-y; background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+    overflow: hidden; font-variant-numeric: tabular-nums; }
+  .cond .msg { padding: 6px 8px; font-size: 12px; color: var(--muted); }
+  .tide { position: relative; height: 88px; }
+  .tide svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .tide .dot { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 0 2px var(--panel); }
+  .tide .lbl { position: absolute; transform: translateX(-50%); font-size: 11px; line-height: 12px; white-space: nowrap; }
+  .tide .lbl .t, .winds .hh { color: var(--muted); }
+  .winds { position: relative; height: 34px; border-top: 1px solid var(--line); }
+  .winds .w { position: absolute; top: 3px; transform: translateX(-50%); display: flex; flex-direction: column;
+    align-items: center; font-size: 11px; line-height: 14px; white-space: nowrap; }
+  .arr { width: 10px; height: 10px; vertical-align: -1px; fill: none; stroke: currentColor; stroke-width: 1.6;
+    stroke-linecap: round; stroke-linejoin: round; }
+  .cross { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--muted); pointer-events: none; display: none; }
+  .tip { position: absolute; top: 6px; pointer-events: none; display: none; z-index: 2; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: 12px; white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+  .wx { font-size: 12px; padding: 0 6px 4px; color: var(--muted); font-variant-numeric: tabular-nums;
+    display: flex; flex-wrap: wrap; gap: 0 10px; min-height: 18px; }
+  .wx b { color: var(--ink); font-weight: 600; }
+  .note { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
   footer { max-width: 1400px; margin: 0 auto; padding: 12px 16px 32px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); }
   a { color: var(--accent); }
 </style>
@@ -83,6 +118,9 @@
         <option value="socal">S. California</option>
         <option value="ca">California</option>
       </select>
+    </label>
+    <label>Spot
+      <select id="spot"></select>
     </label>
     <label>Parameter
       <select id="layer">
@@ -108,22 +146,37 @@
         <option value="UTC">UTC</option>
       </select>
     </label>
+    <label>Wind
+      <select id="wind">
+        <option value="mph">mph</option>
+        <option value="kt">knots</option>
+        <option value="kmh">km/h</option>
+      </select>
+    </label>
     <label class="check"><input type="checkbox" id="arrows"> Direction arrows</label>
   </div>
 </header>
 
 <main>
-  <div class="legend">
-    <div class="title" id="legendTitle"></div>
-    <div class="bar" id="legendBar"></div>
-    <div class="ticks" id="legendTicks"></div>
+  <div class="top">
+    <div class="legend">
+      <div class="title" id="legendTitle"></div>
+      <div class="bar" id="legendBar"></div>
+      <div class="ticks" id="legendTicks"></div>
+    </div>
+    <div class="water" id="water"></div>
   </div>
   <div class="status" id="status"></div>
   <div id="days"></div>
+  <section class="conds">
+    <h2 id="condTitle">Tide and wind</h2>
+    <p class="note" id="condNote"></p>
+    <div id="conds"></div>
+  </section>
 </main>
 
 <div class="lightbox" id="lightbox">
-  <div class="cap"><button id="prev" aria-label="Previous">◀</button><span id="lbCap"></span><button id="next" aria-label="Next">▶</button></div>
+  <div class="cap"><button id="prev" aria-label="Previous">◀</button><span><span id="lbCap"></span><span class="wx" id="lbWx" style="color:#fffc;padding:0"></span></span><button id="next" aria-label="Next">▶</button></div>
   <div class="map" id="lbMap"></div>
 </div>
 
@@ -131,6 +184,8 @@
   Forecast data and map imagery: <a href="https://cdip.ucsd.edu/m/forecast/" target="_blank" rel="noopener">Coastal Data Information Program (CDIP)</a>,
   Scripps Institution of Oceanography, UC San Diego, funded by the U.S. Army Corps of Engineers and California State Parks Division of Boating and Waterways.
   Images are loaded live from CDIP's servers (<code>thredds.cdip.ucsd.edu</code>, <code>cdip.ucsd.edu</code>). CDIP labels these model outputs as experimental.
+  Tide predictions and measured water temperature: <a href="https://tidesandcurrents.noaa.gov/" target="_blank" rel="noopener">NOAA CO-OPS</a> (tides in feet above MLLW).
+  Wind, weather and modeled water temperature: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>).
   This page is an unofficial viewer that is not affiliated with CDIP. For official products, see <a id="cdipLink" href="https://cdip.ucsd.edu/m/forecast/" target="_blank" rel="noopener">CDIP's forecast page</a>.
 </footer>
 
@@ -140,13 +195,81 @@ const DATASET = 'CA_0.01_forecast';
 
 // Bounding boxes and native pixel sizes copied from cdip.ucsd.edu/m/forecast/
 const REGIONS = {
-  mb:     { name: 'Monterey Bay',       bbox: [-122.995, 35.995, -121.095, 37.295], w: 382, h: 327 },
-  sf:     { name: 'San Francisco',      bbox: [-123.995, 37.005, -121.505, 39.105], w: 500, h: 533 },
-  nocal:  { name: 'Northern California',bbox: [-124.985, 38.995, -122.995, 41.995], w: 398, h: 792 },
-  cencal: { name: 'Central Coast',      bbox: [-121.995, 33.995, -120.255, 36.195], w: 350, h: 540 },
-  socal:  { name: 'Southern California',bbox: [-120.995, 32.305, -117.005, 34.795], w: 800, h: 600 },
-  ca:     { name: 'California',         bbox: [-124.985, 32.245, -117.005, 41.995], w: 799, h: 1224 },
+  mb:     { name: 'Monterey Bay',       bbox: [-122.995, 35.995, -121.095, 37.295], w: 382, h: 327, spot: 'santacruz' },
+  sf:     { name: 'San Francisco',      bbox: [-123.995, 37.005, -121.505, 39.105], w: 500, h: 533, spot: 'oceanbeach' },
+  nocal:  { name: 'Northern California',bbox: [-124.985, 38.995, -122.995, 41.995], w: 398, h: 792, spot: 'humboldt' },
+  cencal: { name: 'Central Coast',      bbox: [-121.995, 33.995, -120.255, 36.195], w: 350, h: 540, spot: 'morrobay' },
+  socal:  { name: 'Southern California',bbox: [-120.995, 32.305, -117.005, 34.795], w: 800, h: 600, spot: 'santamonica' },
+  ca:     { name: 'California',         bbox: [-124.985, 32.245, -117.005, 41.995], w: 799, h: 1224, spot: 'santacruz' },
 };
+
+// Points that tide, wind and weather are taken from, north to south. lat/lon is the point sent to
+// Open-Meteo; `tide` is the nearest open-coast NOAA CO-OPS prediction station. Each region offers
+// the spots inside its map; `spot` above is the region's default.
+const SPOTS = {
+  crescentcity: { name: 'Crescent City',            lat: 41.745, lon: -124.200, tide: '9419750', tideName: 'Crescent City' },
+  trinidad:     { name: 'Trinidad',                 lat: 41.057, lon: -124.145, tide: '9419059', tideName: 'Trinidad Harbor' },
+  humboldt:     { name: 'Humboldt',                 lat: 40.800, lon: -124.205, tide: '9418767', tideName: 'Humboldt Bay (North Spit)' },
+  sheltercove:  { name: 'Shelter Cove',             lat: 40.025, lon: -124.070, tide: '9418024', tideName: 'Shelter Cove' },
+  fortbragg:    { name: 'Fort Bragg',               lat: 39.445, lon: -123.815, tide: '9417426', tideName: 'Noyo Harbor' },
+  pointarena:   { name: 'Point Arena',              lat: 38.913, lon: -123.712, tide: '9416841', tideName: 'Arena Cove' },
+  bodegabay:    { name: 'Bodega Bay',               lat: 38.310, lon: -123.060, tide: '9415625', tideName: 'Bodega Harbor entrance' },
+  dillonbeach:  { name: 'Dillon Beach',             lat: 38.250, lon: -122.968, tide: '9415469', tideName: 'Tomales Bay entrance' },
+  bolinas:      { name: 'Bolinas / Stinson',        lat: 37.900, lon: -122.660, tide: '9414906', tideName: 'Point Bonita, Bonita Cove' },
+  oceanbeach:   { name: 'Ocean Beach SF',           lat: 37.760, lon: -122.511, tide: '9414275', tideName: 'Ocean Beach, outer coast' },
+  pacifica:     { name: 'Pacifica',                 lat: 37.595, lon: -122.503, tide: '9414131', tideName: 'Pillar Point Harbor, Half Moon Bay' },
+  halfmoonbay:  { name: 'Half Moon Bay',            lat: 37.495, lon: -122.500, tide: '9414131', tideName: 'Pillar Point Harbor, Half Moon Bay' },
+  pescadero:    { name: 'Pescadero',                lat: 37.260, lon: -122.415, tide: '9413878', tideName: 'Ano Nuevo Island' },
+  davenport:    { name: 'Davenport',                lat: 37.010, lon: -122.200, tide: '9413878', tideName: 'Ano Nuevo Island' },
+  santacruz:    { name: 'Santa Cruz',               lat: 36.951, lon: -122.026, tide: '9413745', tideName: 'Santa Cruz, Monterey Bay' },
+  capitola:     { name: 'Capitola',                 lat: 36.970, lon: -121.950, tide: '9413745', tideName: 'Santa Cruz, Monterey Bay' },
+  manresa:      { name: 'Manresa',                  lat: 36.925, lon: -121.865, tide: '9413745', tideName: 'Santa Cruz, Monterey Bay' },
+  mosslanding:  { name: 'Moss Landing',             lat: 36.805, lon: -121.790, tide: '9413616', tideName: 'Moss Landing, Ocean Pier' },
+  marina:       { name: 'Marina',                   lat: 36.695, lon: -121.812, tide: '9413450', tideName: 'Monterey' },
+  monterey:     { name: 'Monterey',                 lat: 36.605, lon: -121.889, tide: '9413450', tideName: 'Monterey' },
+  carmel:       { name: 'Carmel',                   lat: 36.550, lon: -121.930, tide: '9413375', tideName: 'Carmel Cove, Carmel Bay' },
+  bigsur:       { name: 'Big Sur',                  lat: 36.240, lon: -121.820, tide: '9413375', tideName: 'Carmel Cove, Carmel Bay' },
+  sansimeon:    { name: 'San Simeon',               lat: 35.640, lon: -121.190, tide: '9412553', tideName: 'San Simeon' },
+  cayucos:      { name: 'Cayucos',                  lat: 35.445, lon: -120.905, tide: '9412110', tideName: 'Port San Luis' },
+  morrobay:     { name: 'Morro Bay',                lat: 35.370, lon: -120.862, tide: '9412110', tideName: 'Port San Luis' },
+  pismo:        { name: 'Pismo Beach',              lat: 35.140, lon: -120.643, tide: '9412110', tideName: 'Port San Luis' },
+  jalama:       { name: 'Jalama',                   lat: 34.510, lon: -120.502, tide: '9411406', tideName: 'Oil Platform Harvest' },
+  santabarbara: { name: 'Santa Barbara',            lat: 34.404, lon: -119.693, tide: '9411340', tideName: 'Santa Barbara' },
+  rincon:       { name: 'Rincon',                   lat: 34.372, lon: -119.478, tide: '9411270', tideName: 'Rincon Island, Mussel Shoals' },
+  ventura:      { name: 'Ventura',                  lat: 34.272, lon: -119.280, tide: '9411189', tideName: 'Ventura' },
+  oxnard:       { name: 'Oxnard',                   lat: 34.195, lon: -119.250, tide: '9411065', tideName: 'Port Hueneme' },
+  malibu:       { name: 'Malibu',                   lat: 34.032, lon: -118.678, tide: '9410840', tideName: 'Santa Monica, Municipal Pier' },
+  santamonica:  { name: 'Santa Monica',             lat: 34.008, lon: -118.500, tide: '9410840', tideName: 'Santa Monica, Municipal Pier' },
+  manhattan:    { name: 'Manhattan Beach',          lat: 33.885, lon: -118.415, tide: '9410777', tideName: 'El Segundo, Santa Monica Bay' },
+  huntington:   { name: 'Huntington Beach',         lat: 33.655, lon: -118.005, tide: '9410583', tideName: 'Balboa Pier, Newport Beach' },
+  newport:      { name: 'Newport Beach',            lat: 33.600, lon: -117.883, tide: '9410583', tideName: 'Balboa Pier, Newport Beach' },
+  trestles:     { name: 'San Clemente / Trestles',  lat: 33.382, lon: -117.590, tide: '9410583', tideName: 'Balboa Pier, Newport Beach' },
+  oceanside:    { name: 'Oceanside',                lat: 33.195, lon: -117.385, tide: '9410230', tideName: 'La Jolla (Scripps Institution Wharf)' },
+  encinitas:    { name: 'Encinitas',                lat: 33.045, lon: -117.300, tide: '9410230', tideName: 'La Jolla (Scripps Institution Wharf)' },
+  lajolla:      { name: 'La Jolla',                 lat: 32.867, lon: -117.257, tide: '9410230', tideName: 'La Jolla (Scripps Institution Wharf)' },
+  obsd:         { name: 'Ocean Beach SD',           lat: 32.750, lon: -117.255, tide: '9410230', tideName: 'La Jolla (Scripps Institution Wharf)' },
+  imperial:     { name: 'Imperial Beach',           lat: 32.575, lon: -117.135, tide: '9410120', tideName: 'Imperial Beach' },
+};
+// NOAA CO-OPS stations with an open-coast water temperature sensor (bay-interior ones left out).
+const WATER_STATIONS = [
+  { id: '9419750', name: 'Crescent City', lat: 41.746, lon: -124.184 },
+  { id: '9418767', name: 'North Spit',    lat: 40.767, lon: -124.217 },
+  { id: '9416841', name: 'Arena Cove',    lat: 38.915, lon: -123.711 },
+  { id: '9415020', name: 'Point Reyes',   lat: 37.994, lon: -122.974 },
+  { id: '9414290', name: 'San Francisco', lat: 37.806, lon: -122.466 },
+  { id: '9413450', name: 'Monterey',      lat: 36.609, lon: -121.891 },
+  { id: '9412110', name: 'Port San Luis', lat: 35.169, lon: -120.754 },
+  { id: '9410840', name: 'Santa Monica',  lat: 34.008, lon: -118.500 },
+  { id: '9410230', name: 'La Jolla',      lat: 32.867, lon: -117.257 },
+];
+const miles = (a, b) => Math.hypot(a.lat - b.lat, (a.lon - b.lon) * Math.cos(a.lat * Math.PI / 180)) * 69;
+// Nearest sensor within 15 miles; farther than that, a model estimate for the spot itself is better.
+const waterStation = spot => WATER_STATIONS.filter(w => miles(spot, w) <= 15).sort((a, b) => miles(spot, a) - miles(spot, b))[0];
+
+for (const r of Object.values(REGIONS)) {
+  const [w, s, e, n] = r.bbox;
+  r.spots = Object.keys(SPOTS).filter(k => SPOTS[k].lon >= w && SPOTS[k].lon <= e && SPOTS[k].lat >= s && SPOTS[k].lat <= n);
+}
 
 const LAYERS = {
   waveHs: { label: 'Significant Wave Height', range: s => [0, s.high * 0.3048], unit: 'ft',
@@ -157,27 +280,41 @@ const LAYERS = {
 };
 
 const $ = id => document.getElementById(id);
-const DEFAULTS = { region: 'mb', layer: 'waveHs', high: '20', bands: '10', tz: 'America/Los_Angeles', arrows: '1' };
+const DEFAULTS = { region: 'mb', spot: '', layer: 'waveHs', high: '20', bands: '10', tz: 'America/Los_Angeles', wind: 'mph', arrows: '1' };
+// The region, and the spot last picked in each region, are remembered in this browser.
+// Values in the URL (shared links) win over them.
+const PREFS = 'swell.prefs';
 const state = { ...DEFAULTS };
+let picks = {};  // region -> spot picked there
+try {
+  const p = JSON.parse(localStorage.getItem(PREFS)) || {};
+  if (typeof p.region === 'string') state.region = p.region;
+  if (p.picks && typeof p.picks === 'object') picks = p.picks;
+} catch {}
 for (const [k, v] of new URLSearchParams(location.search)) if (k in state) state[k] = v;
+if (!state.spot && state.region in REGIONS) state.spot = picks[state.region] || '';
 // Ignore unknown values from hand-edited or stale links.
 if (!(state.region in REGIONS)) state.region = DEFAULTS.region;
 if (!(state.layer in LAYERS)) state.layer = DEFAULTS.layer;
+if (!REGIONS[state.region].spots.includes(state.spot)) state.spot = REGIONS[state.region].spot;
+if (!['mph', 'kt', 'kmh'].includes(state.wind)) state.wind = DEFAULTS.wind;
 
 let times = [];
 let frames = [];  // flat list for lightbox navigation
 let lbIndex = -1;
 
 function syncControls() {
-  for (const k of ['region', 'layer', 'high', 'bands', 'tz']) $(k).value = state[k];
+  $('spot').innerHTML = REGIONS[state.region].spots.map(k => `<option value="${k}">${SPOTS[k].name}</option>`).join('');
+  for (const k of ['region', 'spot', 'layer', 'high', 'bands', 'tz', 'wind']) $(k).value = state[k];
   $('arrows').checked = state.arrows === '1';
   $('high').closest('label').style.display = state.layer === 'waveHs' ? '' : 'none';
 }
 
 function saveUrl() {
   const p = new URLSearchParams();
-  for (const k in state) if (state[k] !== DEFAULTS[k]) p.set(k, state[k]);
+  for (const k in state) if (state[k] !== DEFAULTS[k] && !(k === 'spot' && state.spot === REGIONS[state.region].spot)) p.set(k, state[k]);
   history.replaceState(null, '', p.toString() ? '?' + p : location.pathname);
+  try { localStorage.setItem(PREFS, JSON.stringify({ region: state.region, picks })); } catch {}
 }
 
 function q(params) { return Object.entries(params).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&'); }
@@ -269,6 +406,7 @@ function render() {
   $('cdipLink').href = `https://cdip.ucsd.edu/m/forecast/?wave_model=${state.region}&layer=${state.layer}`;
   const container = $('days');
   container.innerHTML = '';
+  $('conds').innerHTML = '';
   frames = [];
   if (!times.length) return;
 
@@ -301,7 +439,7 @@ function render() {
       const caption = `${fmt(t, { weekday: 'short' })} ${hhmm(t)} ${tzAbbr(t)}`;
       frames.push({ t, caption: `${hrs}hr · ${caption}` });
       const fig = document.createElement('figure');
-      fig.innerHTML = `<figcaption><span>${caption}</span><span class="hr">${hrs}hr</span></figcaption>`;
+      fig.innerHTML = `<figcaption><span>${caption}</span><span class="hr">${hrs}hr</span></figcaption><div class="wx" data-t="${Date.parse(t)}"></div>`;
       const m = mapEl(t);
       m.addEventListener('click', () => openLightbox(idx));
       fig.append(m);
@@ -309,7 +447,14 @@ function render() {
     }
     sec.append(grid);
     container.append(sec);
+    // Tide and wind for the same day go in their own stack below all the maps.
+    const row = document.createElement('div');
+    row.className = 'crow';
+    row.innerHTML = `<div class="d">${fmt(ts[0], { weekday: 'short', month: 'short', day: 'numeric' })}</div>`;
+    row.append(condEl(ts[0]));
+    $('conds').append(row);
   }
+  fillConditions();
 }
 
 function openLightbox(i) {
@@ -321,6 +466,8 @@ function openLightbox(i) {
   $('lbMap').replaceWith(m); m.id = 'lbMap';
   m.addEventListener('click', closeLightbox);
   $('lightbox').classList.add('open');
+  // Extra, so it must never stop the map from opening.
+  try { $('lbWx').innerHTML = frameWx(Date.parse(f.t)); } catch (err) { $('lbWx').textContent = ''; console.warn(err); }
 }
 function closeLightbox() { $('lightbox').classList.remove('open'); lbIndex = -1; }
 $('prev').onclick = e => { e.stopPropagation(); openLightbox(lbIndex - 1); };
@@ -333,9 +480,279 @@ document.addEventListener('keydown', e => {
   if (e.key === 'ArrowRight') openLightbox(lbIndex + 1);
 });
 
-for (const k of ['region', 'layer', 'high', 'bands', 'tz'])
+for (const k of ['layer', 'high', 'bands', 'tz'])
   $(k).addEventListener('change', e => { state[k] = e.target.value; render(); });
+$('region').addEventListener('change', e => {
+  state.region = e.target.value;
+  const r = REGIONS[state.region], prev = state.spot;
+  // Back to this region's last pick; otherwise keep the current spot if it's on this map.
+  state.spot = r.spots.includes(picks[state.region]) ? picks[state.region]
+    : r.spots.includes(prev) ? prev : r.spot;
+  if (state.spot !== prev) loadConditions();
+  render();
+});
+$('spot').addEventListener('change', e => { state.spot = picks[state.region] = e.target.value; saveUrl(); loadConditions(); });
+$('wind').addEventListener('change', e => { state.wind = e.target.value; saveUrl(); fillConditions(); });
 $('arrows').addEventListener('change', e => { state.arrows = e.target.checked ? '1' : '0'; render(); });
+
+// ---- Tide (NOAA CO-OPS) and wind/weather (Open-Meteo) for the selected spot ----
+// Each field is null while loading, an Error if it failed, otherwise the parsed data.
+let cond = { tides: null, wx: null, water: null };
+let condToken = 0;
+const HOUR = 3.6e6;
+
+// Local midnight (in the selected time zone) of the day containing ms.
+function midnight(ms) {
+  const local = t => Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone: state.tz, hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23',
+  }).formatToParts(new Date(t)).map(p => [p.type, +p.value]));
+  const p = local(ms);
+  let m = ms - ms % 1000 - ((p.hour * 60 + p.minute) * 60 + p.second) * 1000;
+  // On DST change days the subtraction lands an hour off midnight; nudge it back.
+  const h = local(m).hour;
+  if (h === 23) m += HOUR; else if (h === 1) m -= HOUR;
+  return m;
+}
+
+const fetchJson = url => fetch(url).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+
+function loadConditions() {
+  if (!times.length) return;
+  const token = ++condToken;
+  const spot = SPOTS[state.spot];
+  cond = { tides: null, wx: null, water: null };
+  fillConditions();
+  const done = (key, value) => { if (token === condToken) { cond[key] = value; fillConditions(); } };
+
+  const from = new Date(Date.parse(times[0]) - 36 * HOUR); from.setUTCHours(0, 0, 0, 0);
+  const to = Date.parse(times.at(-1)) + 36 * HOUR;
+  fetchJson('https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?' + q({
+    product: 'predictions', application: 'swell.ahtang.com', station: spot.tide, datum: 'MLLW',
+    units: 'english', time_zone: 'gmt', format: 'json', interval: 'hilo',
+    begin_date: from.toISOString().slice(0, 10).replace(/-/g, ''), range: Math.ceil((to - from) / HOUR),
+  })).then(j => {
+    // NOAA reports errors as HTTP 200 with an "error" object.
+    if (!j.predictions?.length) throw new Error(j.error?.message || 'no predictions');
+    return j.predictions.map(p => ({ t: Date.parse(p.t.replace(' ', 'T') + 'Z'), v: +p.v, high: p.type === 'H' }));
+  }).then(v => done('tides', v), err => {
+    report('tides', 'NOAA tide predictions failed to load', { station: spot.tide, error: err.message });
+    done('tides', err);
+  });
+
+  fetchJson('https://api.open-meteo.com/v1/forecast?' + q({
+    latitude: spot.lat, longitude: spot.lon, timezone: 'auto', timeformat: 'unixtime',
+    hourly: 'temperature_2m,weather_code,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m',
+    daily: 'sunrise,sunset', temperature_unit: 'fahrenheit', past_days: 2, forecast_days: 7,
+  })).then(j => {
+    const h = j.hourly;
+    if (!h?.time?.length) throw new Error(j.reason || 'no hourly data');
+    const rise = j.daily.sunrise.map(t => t * 1000), set = j.daily.sunset.map(t => t * 1000);
+    const nights = [[-Infinity, rise[0]], ...set.map((s, i) => [s, rise[i + 1] ?? Infinity])];
+    return { h, nights, at: new Map(h.time.map((t, i) => [t * 1000, i])) };
+  }).then(v => done('wx', v), err => {
+    report('weather', 'Open-Meteo weather failed to load', { spot: state.spot, error: err.message });
+    done('wx', err);
+  });
+
+  // Water temperature: a recent reading from a nearby NOAA sensor, else Open-Meteo's marine model.
+  const ws = waterStation(spot);
+  const measured = ws ? fetchJson('https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?' + q({
+    product: 'water_temperature', application: 'swell.ahtang.com', station: ws.id, date: 'latest',
+    units: 'english', time_zone: 'gmt', format: 'json',
+  })).then(j => {
+    const d = j.data?.[0];
+    if (!d || d.v === '') throw new Error(j.error?.message || 'no reading');
+    const t = Date.parse(d.t.replace(' ', 'T') + 'Z');
+    if (Date.now() - t > 6 * HOUR) throw new Error('stale reading from ' + d.t);
+    return { f: +d.v, t, station: ws };
+  }) : Promise.reject(new Error('no sensor nearby'));
+  // Sensors drop out now and then, so a failed reading falls back to the model without a report.
+  measured.catch(() => fetchJson('https://marine-api.open-meteo.com/v1/marine?' + q({
+    latitude: spot.lat, longitude: spot.lon, current: 'sea_surface_temperature', temperature_unit: 'fahrenheit',
+  })).then(j => {
+    const f = j.current?.sea_surface_temperature;
+    if (f == null) throw new Error(j.reason || 'no sea surface temperature');
+    return { f, model: true };
+  })).then(v => done('water', v), err => {
+    report('water', 'Water temperature failed to load', { spot: state.spot, error: err.message });
+    done('water', err);
+  });
+}
+
+function drawWater() {
+  const w = cond.water, spot = SPOTS[state.spot];
+  let html = `<div class="k">Water temperature · ${spot.name}</div>`;
+  if (!w) html += '<div class="s">Loading…</div>';
+  else if (w instanceof Error) html += '<div class="s">Unavailable right now.</div>';
+  else {
+    html += `<div class="v">${Math.round(w.f)}°F <small>${Math.round((w.f - 32) * 5 / 9)}°C</small></div>`;
+    html += w.model
+      ? `<div class="s">Model estimate (Open-Meteo Marine); no NOAA sensor near ${spot.name} is reporting.</div>`
+      : `<div class="s">Measured ${fmt(w.t, { weekday: 'short' })} ${hhmm(w.t)} at NOAA ` +
+        `<a href="https://tidesandcurrents.noaa.gov/stationhome.html?id=${w.station.id}" target="_blank" rel="noopener">${w.station.name}</a>` +
+        `${miles(spot, w.station) > 2 ? `, ${Math.round(miles(spot, w.station))} mi away` : ''}.</div>`;
+  }
+  $('water').innerHTML = html;
+}
+
+// NOAA gives only high/low times; between them the tide follows a half cosine closely enough.
+function tideAt(ms) {
+  const e = cond.tides;
+  if (!Array.isArray(e)) return null;
+  const i = e.findIndex(x => x.t > ms);
+  if (i <= 0) return null;
+  const a = e[i - 1], b = e[i];
+  return { v: (a.v + b.v) / 2 + (a.v - b.v) / 2 * Math.cos(Math.PI * (ms - a.t) / (b.t - a.t)), rising: b.v > a.v };
+}
+
+// Open-Meteo values for the hour nearest ms.
+function wxAt(ms) {
+  const w = cond.wx;
+  if (!w || w instanceof Error) return null;
+  const i = w.at.get(Math.round(ms / HOUR) * HOUR);
+  if (i === undefined || w.h.wind_speed_10m[i] == null) return null;
+  const h = w.h;
+  return { temp: h.temperature_2m[i], code: h.weather_code[i], day: h.is_day[i],
+           spd: h.wind_speed_10m[i], dir: h.wind_direction_10m[i], gust: h.wind_gusts_10m[i] };
+}
+
+const WIND = { mph: [1 / 1.609344, 'mph'], kt: [1 / 1.852, 'kt'], kmh: [1, 'km/h'] };  // from km/h
+const speed = kmh => Math.round(kmh * WIND[state.wind][0]);
+const COMPASS = 'N NNE NE ENE E ESE SE SSE S SSW SW WSW W WNW NW NNW'.split(' ');
+const compass = deg => COMPASS[Math.round(deg / 22.5) % 16];
+// The arrow points where the wind blows to; `deg` is where it comes from (0 = from the north).
+const arrow = deg => `<svg class="arr" viewBox="0 0 10 10" style="transform:rotate(${Math.round(deg)}deg)" aria-hidden="true"><path d="M5 1v7.5M2 5.6 5 8.8 8 5.6"/></svg>`;
+
+// WMO weather codes, as used by Open-Meteo.
+function sky(c, day) {
+  if (c <= 1) return day ? (c ? ['🌤️', 'Mostly clear'] : ['☀️', 'Clear']) : ['🌙', c ? 'Mostly clear' : 'Clear'];
+  if (c === 2) return ['⛅', 'Partly cloudy'];
+  if (c === 3) return ['☁️', 'Overcast'];
+  if (c <= 48) return ['🌫️', 'Fog'];
+  if (c <= 57) return ['🌦️', 'Drizzle'];
+  if (c <= 67) return ['🌧️', 'Rain'];
+  if (c <= 77) return ['🌨️', 'Snow'];
+  if (c <= 82) return ['🌧️', 'Showers'];
+  if (c <= 86) return ['🌨️', 'Snow showers'];
+  return ['⛈️', 'Thunderstorm'];
+}
+
+// One-line summary under each forecast frame.
+function frameWx(ms) {
+  const parts = [];
+  const w = wxAt(ms);
+  if (w) {
+    const [icon, label] = sky(w.code, w.day);
+    parts.push(`<span title="Wind from ${compass(w.dir)}, gusts ${speed(w.gust)} ${WIND[state.wind][1]}">${arrow(w.dir)} <b>${compass(w.dir)} ${speed(w.spd)}</b> g${speed(w.gust)} ${WIND[state.wind][1]}</span>`,
+               `<span title="${label}">${icon} ${Math.round(w.temp)}°F</span>`);
+  }
+  const t = tideAt(ms);
+  if (t) parts.push(`<span>Tide <b>${t.v.toFixed(1)} ft</b> ${t.rising ? '↑' : '↓'}</span>`);
+  return parts.join('');
+}
+
+function condEl(t) {
+  const start = midnight(Date.parse(t));
+  const el = document.createElement('div');
+  el.className = 'cond';
+  el.dataset.start = start;
+  el.dataset.end = midnight(start + 26 * HOUR);
+  el.addEventListener('pointermove', e => hover(el, e));
+  el.addEventListener('pointerdown', e => hover(el, e));
+  el.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hover(el); });
+  return el;
+}
+
+const STRIP_H = 88, STRIP_PAD = 20;  // tide plot height and the room kept above/below for labels (px)
+
+function drawCond(el, range) {
+  const start = +el.dataset.start, end = +el.dataset.end, span = end - start;
+  const X = ms => (ms - start) / span;
+  let svg = '', marks = '';
+
+  if (cond.wx && !(cond.wx instanceof Error))
+    for (const [a, b] of cond.wx.nights) {
+      const x0 = Math.max(0, X(a)) * 1000, x1 = Math.min(1, X(b)) * 1000;
+      if (x1 > x0) svg += `<rect x="${x0}" y="0" width="${x1 - x0}" height="${STRIP_H}" fill="var(--night)"/>`;
+    }
+
+  if (Array.isArray(cond.tides)) {
+    const [lo, hi] = range;
+    const Y = v => STRIP_PAD + (hi - v) / (hi - lo || 1) * (STRIP_H - 2 * STRIP_PAD);
+    const pts = [];
+    for (let i = 0; i <= 144; i++) {
+      const t = tideAt(start + span * i / 144);
+      if (t) pts.push([i / 144 * 1000, Y(t.v)]);
+    }
+    if (pts.length > 1) {
+      const line = pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join('L');
+      svg += `<path d="M${pts[0][0]},${STRIP_H}L${line}L${pts.at(-1)[0]},${STRIP_H}Z" fill="var(--accent)" opacity=".1"/>` +
+             `<path d="M${line}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+    }
+    for (const e of cond.tides) {
+      if (e.t < start || e.t >= end) continue;
+      const x = (X(e.t) * 100).toFixed(2), y = Y(e.v);
+      marks += `<span class="dot" style="left:${x}%;top:${y}px"></span>` +
+        `<span class="lbl" style="left:clamp(48px, ${x}%, calc(100% - 48px));top:${e.high ? y - 18 : y + 7}px">` +
+        `<b>${e.high ? 'High' : 'Low'} ${e.v.toFixed(1)} ft</b> <span class="t">${hhmm(e.t)}</span></span>`;
+    }
+  } else {
+    marks = `<div class="msg">${cond.tides ? 'Tide predictions unavailable.' : 'Loading tides…'}</div>`;
+  }
+
+  let winds = '';
+  if (cond.wx && !(cond.wx instanceof Error)) {
+    for (let k = 1; k < 8; k++) {
+      const ms = start + k * 3 * HOUR, w = wxAt(ms);
+      if (!w) continue;
+      winds += `<div class="w" style="left:${(X(ms) * 100).toFixed(2)}%"><span>${arrow(w.dir)} ${speed(w.spd)}</span><span class="hh">${hhmm(ms)}</span></div>`;
+    }
+  } else {
+    winds = `<div class="msg">${cond.wx ? 'Wind and weather unavailable.' : 'Loading wind…'}</div>`;
+  }
+
+  el.innerHTML = `<div class="tide"><svg viewBox="0 0 1000 ${STRIP_H}" preserveAspectRatio="none" aria-hidden="true">${svg}</svg>${marks}</div>` +
+    `<div class="winds" title="Wind speed (${WIND[state.wind][1]}); arrows point where the wind blows">${winds}</div>` +
+    `<div class="cross"></div><div class="tip"></div>`;
+}
+
+// Crosshair and readout for whatever time is under the pointer.
+function hover(el, e) {
+  const cross = el.querySelector('.cross'), tip = el.querySelector('.tip');
+  if (!cross) return;
+  if (!e) { cross.style.display = tip.style.display = 'none'; return; }
+  const box = el.getBoundingClientRect();
+  const f = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width));
+  const ms = +el.dataset.start + f * (el.dataset.end - el.dataset.start);
+  const rows = [`<b>${fmt(ms, { weekday: 'short' })} ${hhmm(ms)}</b>`];
+  const t = tideAt(ms);
+  if (t) rows.push(`Tide ${t.v.toFixed(1)} ft, ${t.rising ? 'rising' : 'falling'}`);
+  const w = wxAt(ms);
+  if (w) {
+    const [icon, label] = sky(w.code, w.day);
+    rows.push(`Wind ${compass(w.dir)} ${speed(w.spd)} ${WIND[state.wind][1]}, gusts ${speed(w.gust)}`, `${icon} ${label}, ${Math.round(w.temp)}°F`);
+  }
+  tip.innerHTML = rows.join('<br>');
+  cross.style.left = f * 100 + '%';
+  cross.style.display = tip.style.display = 'block';
+  const x = f * box.width;
+  if (f > 0.5) { tip.style.left = ''; tip.style.right = box.width - x + 8 + 'px'; }
+  else { tip.style.right = ''; tip.style.left = x + 8 + 'px'; }
+}
+
+function fillConditions() {
+  const spot = SPOTS[state.spot];
+  $('condTitle').textContent = `Tide and wind · ${spot.name}`;
+  $('condNote').innerHTML = `Tide predictions from NOAA station ` +
+    `<a href="https://tidesandcurrents.noaa.gov/noaatidepredictions.html?id=${spot.tide}" target="_blank" rel="noopener">${spot.tideName}</a> ` +
+    `(feet above MLLW), wind and weather from Open-Meteo. Shaded bands are night. Hover or tap a strip for details.`;
+  const tides = Array.isArray(cond.tides) ? cond.tides.map(e => e.v) : null;
+  const range = tides && [Math.min(...tides), Math.max(...tides)];  // one scale for every day, so days compare
+  for (const el of document.querySelectorAll('#conds .cond')) drawCond(el, range);
+  drawWater();
+  for (const el of document.querySelectorAll('#days .wx')) el.innerHTML = frameWx(+el.dataset.t);
+  if (lbIndex >= 0) $('lbWx').innerHTML = frameWx(Date.parse(frames[lbIndex].t));
+}
 
 // Ask CDIP's THREDDS server which forecast times currently exist (it sends CORS headers).
 async function loadTimes() {
@@ -362,6 +779,7 @@ loadTimes().then(t => {
       report('stale', 'CDIP forecast is stale', { lastTime: times.at(-1) });
     }
     render();
+    loadConditions();
   })
   .catch(err => {
     if (window.Sentry && navigator.onLine) Sentry.captureException(err, { tags: { source: 'cdip-metadata' } });
