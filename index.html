@@ -9,6 +9,15 @@
   gtag('js', new Date());
   gtag('config', 'G-2C6GZ60BVJ');
 </script>
+<!-- Sentry error monitoring (hao-iv/swell). The DSN is public: it can only send events. -->
+<script src="https://browser.sentry-cdn.com/11.25.0/bundle.min.js"
+  integrity="sha384-tN4EKqD/4hG+DvCoU5G6+6Xxf6BXgqAD1XkPrJdTbj/6MhJPvYODU7aXOd8m0Qaq" crossorigin="anonymous"></script>
+<script>
+  window.Sentry && Sentry.init({
+    dsn: 'https://1402a127ae908d26c855052239563788@o4512544618708992.ingest.us.sentry.io/4512572931047424',
+    environment: /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'development' : 'production',
+  });
+</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Swell Forecast Summary</title>
@@ -152,6 +161,9 @@ const $ = id => document.getElementById(id);
 const DEFAULTS = { region: 'mb', layer: 'waveHs', high: '20', bands: '10', tz: 'America/Los_Angeles', arrows: '1' };
 const state = { ...DEFAULTS };
 for (const [k, v] of new URLSearchParams(location.search)) if (k in state) state[k] = v;
+// Ignore unknown values from hand-edited or stale links.
+if (!(state.region in REGIONS)) state.region = DEFAULTS.region;
+if (!(state.layer in LAYERS)) state.layer = DEFAULTS.layer;
 
 let times = [];
 let frames = [];  // flat list for lightbox navigation
@@ -198,6 +210,20 @@ function urls(time) {
   };
 }
 
+// Report data-source problems to Sentry. Each kind of failure is sent at most once per
+// page load, so one CDIP outage doesn't send one event per image.
+const reported = new Set();
+function report(kind, message, extra) {
+  console.warn(message, extra || '');
+  if (!window.Sentry || reported.has(kind) || !navigator.onLine) return;
+  reported.add(kind);
+  Sentry.captureMessage(message, { level: 'error', tags: { source: kind, region: state.region, layer: state.layer }, extra });
+}
+function watch(img, kind) {
+  img.addEventListener('error', () => report(kind, `CDIP ${kind} image failed to load`, { url: img.src }));
+  return img;
+}
+
 function mapEl(time) {
   const u = urls(time);
   const r = REGIONS[state.region];
@@ -206,12 +232,12 @@ function mapEl(time) {
   d.style.setProperty('--ar', r.w / r.h);
   // The base image holds the aspect ratio; overlays are absolutely positioned on top.
   const base = new Image(); base.className = 'base'; base.loading = 'lazy'; base.alt = 'Forecast map ' + time;
-  base.width = r.w; base.height = r.h; base.src = u.wave;
+  base.width = r.w; base.height = r.h; watch(base, 'wave-map').src = u.wave;
   d.append(base);
   if (state.arrows === '1') {
-    const a = new Image(); a.loading = 'lazy'; a.alt = ''; a.src = u.arrows; d.append(a);
+    const a = new Image(); a.loading = 'lazy'; a.alt = ''; watch(a, 'arrows').src = u.arrows; d.append(a);
   }
-  const c = new Image(); c.loading = 'lazy'; c.alt = ''; c.src = u.coast; d.append(c);
+  const c = new Image(); c.loading = 'lazy'; c.alt = ''; watch(c, 'coastline').src = u.coast; d.append(c);
   return d;
 }
 
@@ -327,8 +353,19 @@ async function loadTimes() {
 
 syncControls();
 renderLegend();
-loadTimes().then(t => { times = t; $('status').textContent = ''; render(); })
+loadTimes().then(t => {
+    times = t;
+    $('status').textContent = '';
+    if (!times.length) throw new Error('CDIP returned no forecast times');
+    // A live forecast always reaches a few days ahead; if it doesn't, CDIP has stopped updating.
+    if (new Date(times.at(-1)) < Date.now() + 24 * 3.6e6) {
+      $('status').textContent = 'Heads up: this forecast looks out of date. CDIP may not have published a new model run.';
+      report('stale', 'CDIP forecast is stale', { lastTime: times.at(-1) });
+    }
+    render();
+  })
   .catch(err => {
+    if (window.Sentry && navigator.onLine) Sentry.captureException(err, { tags: { source: 'cdip-metadata' } });
     $('subtitle').textContent = '';
     $('status').innerHTML = `Couldn't load forecast times from CDIP (${err.message}). Try <a href="https://cdip.ucsd.edu/m/forecast/">cdip.ucsd.edu/m/forecast</a> directly.`;
   });

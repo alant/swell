@@ -1,0 +1,80 @@
+// Scheduled health check (run by .github/workflows/healthcheck.yml).
+// Checks that the live site is up and that every CDIP endpoint the page depends on still
+// answers the way the page expects, then reports the result to a Sentry cron monitor.
+// Sentry alerts when a check fails, and also when check-ins stop arriving
+// (e.g. GitHub disabled the scheduled workflow).
+//
+// Usage: node healthcheck.mjs [site-url]
+
+const SITE = process.argv[2] || 'https://swell.ahtang.com/';
+const WMS = 'https://thredds.cdip.ucsd.edu/thredds/wms/cdip/model/MOP_grids/CA_0.01_forecast.nc';
+const BBOX = '-122.995,35.995,-121.095,37.295';  // Monterey Bay, as in index.html
+// Public DSN parts of the hao-iv/swell Sentry project (same DSN the page uses).
+const CRONS = 'https://o4512544618708992.ingest.us.sentry.io/api/4512572931047424/cron/swell-healthcheck/1402a127ae908d26c855052239563788/';
+const SCHEDULE = '17 */6 * * *';  // keep in sync with the workflow's cron
+
+async function get(url, what) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(30000) });
+  if (!r.ok) throw new Error(`${what}: HTTP ${r.status} from ${url}`);
+  return r;
+}
+
+async function expectPng(url, what) {
+  const r = await get(url, what);
+  const type = r.headers.get('content-type') || '';
+  // WMS errors come back as 200 with an XML body, so check the type, not just the status.
+  if (!type.startsWith('image/png')) throw new Error(`${what}: expected image/png, got "${type}" from ${url}`);
+}
+
+async function checks() {
+  const html = await (await get(SITE, 'site')).text();
+  if (!html.includes('Swell Forecast')) throw new Error(`site: ${SITE} doesn't look like the forecast page`);
+
+  const meta = await (await get(`${WMS}?REQUEST=GetMetadata&item=layerDetails&layerName=waveHs`, 'metadata')).json();
+  const [y, months] = Object.entries(meta.datesWithData || {}).at(-1) || [];
+  if (!y) throw new Error('metadata: datesWithData is empty');
+  const [m, days] = Object.entries(months).at(-1);
+  const day = `${y}-${String(+m + 1).padStart(2, '0')}-${String(days.at(-1)).padStart(2, '0')}`;
+  const steps = (await (await get(`${WMS}?REQUEST=GetMetadata&item=timesteps&layerName=waveHs&day=${day}`, 'timesteps')).json()).timesteps;
+  if (!steps?.length) throw new Error(`timesteps: none for ${day}`);
+  const last = `${day}T${steps.at(-1).replace('.000', '')}`;
+  if (new Date(last) < Date.now() + 24 * 3.6e6) throw new Error(`stale: last forecast time is ${last}`);
+
+  await expectPng(`${WMS}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=waveHs&STYLES=default-scalar/cdip` +
+    `&COLORSCALERANGE=0,6.096&NUMCOLORBANDS=10&TRANSPARENT=true&FORMAT=image/png&SRS=EPSG:4326` +
+    `&BBOX=${BBOX}&WIDTH=382&HEIGHT=327&TIME=${last}`, 'wave map');
+  await expectPng(`https://cdip.ucsd.edu/mops/Dp_vector_map.gd?BBOX=${BBOX}&DATASET=CA_0.01_forecast` +
+    `&WIDTH=382&HEIGHT=327&VCOLOR=black&VSPACING=30&VWIDTH=1&VLENGTH=20&TIME=${last}`, 'arrows');
+  await expectPng(`https://cdip.ucsd.edu/mops/coastline_map.gd?WMS=WorldMap&LAYERS=Countries,Topography` +
+    `&FORMAT=image/png&SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&STYLES=&TRANSPARENT=true&SRS=EPSG:4326` +
+    `&BBOX=${BBOX}&WIDTH=382&HEIGHT=327`, 'coastline');
+  return `ok, forecast through ${last}`;
+}
+
+async function checkIn(status) {
+  if (process.env.SENTRY_CHECKIN !== '1') return;
+  await fetch(CRONS, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      status,
+      monitor_config: {
+        schedule: { type: 'crontab', value: SCHEDULE },
+        timezone: 'UTC',
+        checkin_margin: 60,          // GitHub's scheduled runs are often late
+        max_runtime: 10,
+        failure_issue_threshold: 2,  // ignore a single CDIP blip; alert after ~12h of failures
+        recovery_threshold: 1,
+      },
+    }),
+  });
+}
+
+try {
+  console.log(await checks());
+  await checkIn('ok');
+} catch (err) {
+  console.error(err.message);
+  await checkIn('error');
+  process.exit(1);
+}
