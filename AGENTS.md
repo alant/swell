@@ -1,7 +1,8 @@
 # Agent Notes: swell.ahtang.com
 
-A single static page (`index.html`) that shows every CDIP wave-model forecast frame for a region at once,
-laid out like CDIP's deprecated "Swell Forecast summary" page. There's no build step or backend, and no dependencies.
+**California Ocean Conditions**: a single static page (`index.html`) for checking the ocean before a dive. It shows every CDIP
+wave-model nowcast and forecast frame for a California region at once, laid out like CDIP's deprecated "Swell Forecast summary"
+page, plus tide, wind, weather and water temperature for a chosen spot. There's no build step or backend, and no dependencies.
 
 ## Rules
 
@@ -30,12 +31,13 @@ laid out like CDIP's deprecated "Swell Forecast summary" page. There's no build 
 
 ## Local development
 
-`node dev.mjs` (port 8787 by default, or `node dev.mjs 8788`), then open http://localhost:8787/. It has no dependencies, turns caching off, and reloads open pages whenever a file here changes; it injects the reload snippet as it serves, so `index.html` itself is unchanged. `python3 -m http.server 8787` also works, but without reload, and browsers may cache the page. Opening `file://` works too, but Sentry will tag events as production.
+`node dev.mjs` (port 8787 by default, or `node dev.mjs 8788`), then open http://localhost:8787/. It has no dependencies, turns caching off, and reloads open pages whenever a file here changes; it injects the reload snippet as it serves, so `index.html` itself is unchanged. `python3 -m http.server 8787` also works, but without reload, and browsers may cache the page. The reload connection never closes, so headless Chrome's `--virtual-time-budget` screenshots hang against `dev.mjs`. Use the DevTools protocol (`Page.captureScreenshot`) or a plain server for those. Opening `file://` works too, but Sentry will tag events as production.
 
 ## CDIP data source (how the page works)
 
 - Forecast dataset: `https://thredds.cdip.ucsd.edu/thredds/wms/cdip/model/MOP_grids/CA_0.01_forecast.nc` (ncWMS inside THREDDS). It sends `Access-Control-Allow-Origin: *`, which is why a static page can read metadata.
 - Times: `REQUEST=GetMetadata&item=layerDetails&layerName=waveHs` gives `datesWithData`. **Months are 0-based** (`"11"` = December). Then `item=timesteps&day=YYYY-MM-DD` gives that day's times (currently 01/07/13/19 UTC, about 4 days ahead). `GetCapabilities` leaves the time `<Dimension>` empty, so don't use it for times.
+- Nowcast: `.../MOP_grids/CA_0.01_nowcast.nc` (same server, layers and palette; `DATASETS` in `index.html`). It's hourly, covers only the last few hours, and trails real time by about 2 hours. `item=layerDetails` gives `nearestTimeIso`, which is its newest frame. The arrows overlay takes `DATASET=CA_0.01_nowcast`. The page shows that one frame as a "Now" row above the forecast. If it fails to load, the row is left out, and a nowcast older than 12h is reported as stale.
 - Each map stacks three images: WMS `GetMap` (raster, `STYLES=default-scalar/cdip`, `COLORSCALERANGE` in **meters**), `cdip.ucsd.edu/mops/Dp_vector_map.gd` (direction arrows) and `cdip.ucsd.edu/mops/coastline_map.gd` (land and labels). Region bounding boxes and pixel sizes in `REGIONS` were copied from cdip.ucsd.edu/m/forecast/.
 - WMS errors can return HTTP 200 with an XML body. Check the content type (`image/png`), not only the status.
 - The legend comes from WMS `GetLegendGraphic` with the same palette, so it always matches the maps.

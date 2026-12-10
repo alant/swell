@@ -23,8 +23,8 @@
 </script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Swell Forecast Summary</title>
-<meta name="description" content="All CDIP wave-model forecast frames for a region on one page. Data from CDIP / Scripps Institution of Oceanography.">
+<title>California Ocean Conditions</title>
+<meta name="description" content="Ocean conditions for California dive and surf spots on one page: CDIP wave-model nowcast and forecast maps, tides, wind, weather and water temperature.">
 <style>
   :root {
     --bg: #f6f7f9; --panel: #ffffff; --ink: #14202b; --muted: #5b6875;
@@ -38,6 +38,8 @@
     font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   header { padding: 16px 16px 8px; max-width: 1400px; margin: 0 auto; }
   h1 { font-size: 20px; margin: 0 0 2px; }
+  h1 .h1r { font-weight: 500; color: var(--muted); margin-left: 4px; }
+  h1 .h1r::before { content: '· '; }
   .sub { color: var(--muted); margin: 0 0 12px; }
   .controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: end; }
   .controls label { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); gap: 2px; }
@@ -58,6 +60,7 @@
   .status { color: var(--muted); margin: 8px 0; }
   .day { margin-top: 14px; }
   .day h2 { font-size: 15px; margin: 0 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+  .day h2 .note2 { font-size: 12px; font-weight: 400; color: var(--muted); margin-left: 6px; }
   .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
   @media (max-width: 900px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 420px) { .grid { grid-template-columns: 1fr; } }
@@ -110,7 +113,7 @@
 </head>
 <body>
 <header>
-  <h1 id="title">Monterey Bay Swell Forecast</h1>
+  <h1>California Ocean Conditions <span class="h1r" id="title">Monterey Bay</span></h1>
   <p class="sub" id="subtitle">Loading forecast…</p>
   <div class="controls">
     <label>Region
@@ -195,7 +198,11 @@
 
 <script>
 const WMS = 'https://thredds.cdip.ucsd.edu/thredds/wms/cdip/model/MOP_grids/CA_0.01_forecast.nc';
-const DATASET = 'CA_0.01_forecast';
+// The forecast runs every 6 hours, about 4 days ahead. The nowcast is hourly, a couple of hours behind real time.
+const DATASETS = {
+  forecast: { wms: WMS, name: 'CA_0.01_forecast' },
+  nowcast:  { wms: WMS.replace('_forecast.nc', '_nowcast.nc'), name: 'CA_0.01_nowcast' },
+};
 
 // Bounding boxes and native pixel sizes copied from cdip.ucsd.edu/m/forecast/
 const REGIONS = {
@@ -308,6 +315,7 @@ for (const k of ['high', 'bands', 'tz'])  // a saved value whose option no longe
   if (![...$(k).options].some(o => o.value === state[k])) state[k] = DEFAULTS[k];
 
 let times = [];
+let nowcast = null;  // time of the latest nowcast frame, if it loaded
 let frames = [];  // flat list for lightbox navigation
 let lbIndex = -1;
 
@@ -330,20 +338,21 @@ function q(params) { return Object.entries(params).map(([k, v]) => k + '=' + enc
 // Render images at 2x the native size so they stay sharp on hi-dpi screens.
 const SCALE = 2;
 
-function urls(time) {
+function urls(time, ds = 'forecast') {
+  const D = DATASETS[ds];
   const r = REGIONS[state.region];
   const L = LAYERS[state.layer];
   const [lo, hi] = L.range(state);
   const W = r.w * SCALE, H = r.h * SCALE, bbox = r.bbox.join(',');
   return {
-    wave: WMS + '?' + q({
+    wave: D.wms + '?' + q({
       SERVICE: 'WMS', VERSION: '1.1.1', REQUEST: 'GetMap', LAYERS: state.layer,
       STYLES: 'default-scalar/cdip', COLORSCALERANGE: lo + ',' + hi, NUMCOLORBANDS: state.bands,
       LOGSCALE: 'false', TRANSPARENT: 'true', FORMAT: 'image/png', SRS: 'EPSG:4326',
       BBOX: bbox, WIDTH: W, HEIGHT: H, TIME: time,
     }),
     arrows: 'https://cdip.ucsd.edu/mops/Dp_vector_map.gd?' + q({
-      BBOX: bbox, DATASET, WIDTH: W, HEIGHT: H, VCOLOR: 'black',
+      BBOX: bbox, DATASET: D.name, WIDTH: W, HEIGHT: H, VCOLOR: 'black',
       VSPACING: 30 * SCALE, VWIDTH: SCALE, VLENGTH: 20 * SCALE, TIME: time,
     }),
     coast: 'https://cdip.ucsd.edu/mops/coastline_map.gd?' + q({
@@ -386,8 +395,8 @@ function watch(img, kind) {
   return img;
 }
 
-function mapEl(time) {
-  const u = urls(time);
+function mapEl(time, ds) {
+  const u = urls(time, ds);
   const r = REGIONS[state.region];
   const d = document.createElement('div');
   d.className = 'map';
@@ -428,7 +437,8 @@ function render() {
   saveUrl();
   renderLegend();
   const r = REGIONS[state.region];
-  $('title').textContent = `${r.name} Swell Forecast`;
+  $('title').textContent = r.name;
+  $('title').hidden = state.region === 'ca';  // "California Ocean Conditions · California" says it twice
   $('cdipLink').href = `https://cdip.ucsd.edu/m/forecast/?wave_model=${state.region}&layer=${state.layer}`;
   const container = $('days');
   container.innerHTML = '';
@@ -449,6 +459,29 @@ function render() {
     groups.get(k).push(t);
   }
   const perRow = 4;
+
+  // The latest nowcast frame, in its own row above the forecast.
+  if (nowcast) {
+    const sec = document.createElement('section');
+    sec.className = 'day';
+    sec.innerHTML = `<h2>Now <span class="note2">CDIP nowcast, updated hourly</span></h2>`;
+    const grid = document.createElement('div');
+    grid.className = 'grid';
+    const idx = frames.length;
+    const caption = `${fmt(nowcast, { weekday: 'short' })} ${hhmm(nowcast)} ${tzAbbr(nowcast)}`;
+    const ago = Math.max(0, Math.round((Date.now() - Date.parse(nowcast)) / 3.6e6));
+    frames.push({ t: nowcast, ds: 'nowcast', caption: `Nowcast · ${caption}` });
+    const fig = document.createElement('figure');
+    fig.innerHTML = `<figcaption><span>Nowcast · ${caption}</span><span class="hr">${ago}h ago</span></figcaption><div class="wx" data-t="${Date.parse(nowcast)}"></div>`;
+    const m = mapEl(nowcast, 'nowcast');
+    m.addEventListener('click', () => openLightbox(idx));
+    fig.append(m);
+    grid.append(fig);
+    sec.append(grid);
+    container.append(sec);
+  }
+
+  let firstDay = true;
   for (const [, ts] of groups) {
     const sec = document.createElement('section');
     sec.className = 'day';
@@ -457,7 +490,8 @@ function render() {
     grid.className = 'grid';
     // Leading blanks keep each time of day in the same column across rows (first day starts mid-day).
     const firstHour = Number(hhmm(ts[0]).slice(0, 2));
-    const blanks = ts.length < perRow && frames.length === 0 ? Math.min(perRow - ts.length, Math.floor(firstHour / 6)) : 0;
+    const blanks = ts.length < perRow && firstDay ? Math.min(perRow - ts.length, Math.floor(firstHour / 6)) : 0;
+    firstDay = false;
     for (let i = 0; i < blanks; i++) { const f = document.createElement('figure'); f.className = 'empty'; grid.append(f); }
     for (const t of ts) {
       const idx = frames.length;
@@ -487,7 +521,7 @@ function openLightbox(i) {
   lbIndex = (i + frames.length) % frames.length;
   const f = frames[lbIndex];
   $('lbCap').textContent = f.caption;
-  const m = mapEl(f.t);
+  const m = mapEl(f.t, f.ds);
   m.querySelectorAll('img').forEach(img => img.loading = 'eager');
   $('lbMap').replaceWith(m); m.id = 'lbMap';
   m.addEventListener('click', closeLightbox);
@@ -807,10 +841,26 @@ async function loadTimes() {
   return steps.flat().sort();
 }
 
+// The latest nowcast time. ncWMS reports the time nearest now, which for a nowcast is its newest frame.
+async function loadNowcast() {
+  const meta = await fetchJson(`${DATASETS.nowcast.wms}?REQUEST=GetMetadata&item=layerDetails&layerName=waveHs`);
+  const t = meta.nearestTimeIso;
+  if (!t || isNaN(Date.parse(t))) throw new Error('no nowcast time');
+  // It normally trails real time by about 2 hours; much older means CDIP stopped updating it.
+  if (Date.now() - Date.parse(t) > 12 * 3.6e6) report('nowcast-stale', 'CDIP nowcast is stale', { time: t });
+  return t.replace('.000', '');
+}
+
 syncControls();
 renderLegend();
-loadTimes().then(t => {
+// Fetched alongside the forecast times so the page renders once. Without a nowcast the page works as before.
+const nowcastLoad = loadNowcast().catch(err => {
+  report('nowcast', 'CDIP nowcast failed to load', { error: err.message }, severity(err));
+  return null;
+});
+loadTimes().then(async t => {
     times = t;
+    nowcast = await nowcastLoad;
     $('status').textContent = '';
     if (!times.length) throw new Error('CDIP returned no forecast times');
     // A live forecast always reaches a few days ahead; if it doesn't, CDIP has stopped updating.

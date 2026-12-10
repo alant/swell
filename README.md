@@ -1,6 +1,6 @@
 # swell.ahtang.com
 
-A single-page view of every [CDIP](https://cdip.ucsd.edu/m/forecast/) wave-model forecast frame for a region, laid out like CDIP's old "Swell Forecast summary" page.
+**California Ocean Conditions**: a one-page check of ocean conditions before a dive. It shows every [CDIP](https://cdip.ucsd.edu/m/forecast/) wave-model nowcast and forecast frame for a California region, laid out like CDIP's old "Swell Forecast summary" page.
 
 Each day also shows tide predictions (NOAA CO-OPS) and wind and weather (Open-Meteo) for a chosen spot in the region.
 

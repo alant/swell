@@ -31,7 +31,7 @@ async function expectPng(url, what) {
 
 async function checks() {
   const html = await (await get(SITE, 'site')).text();
-  if (!html.includes('Swell Forecast')) throw new Error(`site: ${SITE} doesn't look like the forecast page`);
+  if (!html.includes('California Ocean Conditions')) throw new Error(`site: ${SITE} doesn't look like the ocean conditions page`);
 
   const meta = await (await get(`${WMS}?REQUEST=GetMetadata&item=layerDetails&layerName=waveHs`, 'metadata')).json();
   const [y, months] = Object.entries(meta.datesWithData || {}).at(-1) || [];
@@ -51,6 +51,14 @@ async function checks() {
   await expectPng(`https://cdip.ucsd.edu/mops/coastline_map.gd?WMS=WorldMap&LAYERS=Countries,Topography` +
     `&FORMAT=image/png&SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&STYLES=&TRANSPARENT=true&SRS=EPSG:4326` +
     `&BBOX=${BBOX}&WIDTH=382&HEIGHT=327`, 'coastline');
+
+  const nowcast = `${WMS.replace('_forecast.nc', '_nowcast.nc')}`;
+  const ncTime = (await (await get(`${nowcast}?REQUEST=GetMetadata&item=layerDetails&layerName=waveHs`, 'nowcast metadata')).json()).nearestTimeIso;
+  if (!ncTime) throw new Error('nowcast: no time');
+  if (Date.now() - Date.parse(ncTime) > 12 * 3.6e6) throw new Error(`nowcast stale: latest frame is ${ncTime}`);
+  await expectPng(`${nowcast}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=waveHs&STYLES=default-scalar/cdip` +
+    `&COLORSCALERANGE=0,6.096&NUMCOLORBANDS=10&TRANSPARENT=true&FORMAT=image/png&SRS=EPSG:4326` +
+    `&BBOX=${BBOX}&WIDTH=382&HEIGHT=327&TIME=${ncTime}`, 'nowcast map');
 
   // Tide and weather sources for the default spot (Santa Cruz), with the same parameters the page sends.
   const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
