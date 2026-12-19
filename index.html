@@ -25,14 +25,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>California Ocean Conditions</title>
 <meta name="description" content="Ocean conditions for California dive and surf spots on one page: CDIP wave-model nowcast and forecast maps, tides, wind, weather and water temperature.">
+<script>
+  // Apply a saved Light/Dark theme before first paint, so the page doesn't flash the system one first.
+  try { const t = JSON.parse(localStorage.getItem('swell.prefs'))?.theme; if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}
+</script>
 <style>
   :root {
     --bg: #f6f7f9; --panel: #ffffff; --ink: #14202b; --muted: #5b6875;
     --line: #dde2e7; --accent: #00589c; --map-bg: #d3d3d3; --night: rgba(20, 32, 43, .06);
+    color-scheme: light;
   }
+  /* Dark follows the system unless the Theme control picked Light or Dark (data-theme on <html>). */
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #0f151b; --panel: #18212a; --ink: #e6edf3; --muted: #9aa7b3; --line: #2a3642; --accent: #6cb6ff; --night: rgba(0, 0, 0, .28); }
+    :root:not([data-theme="light"]) { --bg: #0f151b; --panel: #18212a; --ink: #e6edf3; --muted: #9aa7b3; --line: #2a3642; --accent: #6cb6ff; --night: rgba(0, 0, 0, .28); color-scheme: dark; }
   }
+  :root[data-theme="dark"] { --bg: #0f151b; --panel: #18212a; --ink: #e6edf3; --muted: #9aa7b3; --line: #2a3642; --accent: #6cb6ff; --night: rgba(0, 0, 0, .28); color-scheme: dark; }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink);
     font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -158,6 +165,13 @@
         <option value="mph">mph</option>
         <option value="kt">knots</option>
         <option value="kmh">km/h</option>
+      </select>
+    </label>
+    <label>Theme
+      <select id="theme">
+        <option value="auto">Auto</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
       </select>
     </label>
     <label class="check"><input type="checkbox" id="arrows"> Direction arrows</label>
@@ -291,11 +305,12 @@ const LAYERS = {
 };
 
 const $ = id => document.getElementById(id);
-const DEFAULTS = { region: 'mb', spot: '', layer: 'waveHs', high: '20', bands: '10', tz: 'America/Los_Angeles', wind: 'mph', arrows: '1' };
+const DEFAULTS = { region: 'mb', spot: '', layer: 'waveHs', high: '20', bands: '10', tz: 'America/Los_Angeles', wind: 'mph', arrows: '1', theme: 'auto' };
 // Every control, and the spot last picked in each region, is remembered in this browser.
-// Values in the URL (shared links) win over them.
+// Values in the URL (shared links) win over them, except the theme, which is a per-device choice and never in the URL.
+// The <head> script reads the saved theme too, so it applies before first paint.
 const PREFS = 'swell.prefs';
-const SAVED = ['region', 'layer', 'high', 'bands', 'tz', 'wind', 'arrows'];
+const SAVED = ['region', 'layer', 'high', 'bands', 'tz', 'wind', 'arrows', 'theme'];
 const state = { ...DEFAULTS };
 let picks = {};  // region -> spot picked there
 try {
@@ -303,7 +318,7 @@ try {
   for (const k of SAVED) if (typeof p[k] === 'string') state[k] = p[k];
   if (p.picks && typeof p.picks === 'object') picks = p.picks;
 } catch {}
-for (const [k, v] of new URLSearchParams(location.search)) if (k in state) state[k] = v;
+for (const [k, v] of new URLSearchParams(location.search)) if (k in state && k !== 'theme') state[k] = v;
 if (!state.spot && state.region in REGIONS) state.spot = picks[state.region] || '';
 // Ignore unknown values from hand-edited or stale links.
 if (!(state.region in REGIONS)) state.region = DEFAULTS.region;
@@ -311,6 +326,7 @@ if (!(state.layer in LAYERS)) state.layer = DEFAULTS.layer;
 if (!REGIONS[state.region].spots.includes(state.spot)) state.spot = REGIONS[state.region].spot;
 if (!['mph', 'kt', 'kmh'].includes(state.wind)) state.wind = DEFAULTS.wind;
 if (!['0', '1'].includes(state.arrows)) state.arrows = DEFAULTS.arrows;
+if (!['auto', 'light', 'dark'].includes(state.theme)) state.theme = DEFAULTS.theme;
 for (const k of ['high', 'bands', 'tz'])  // a saved value whose option no longer exists
   if (![...$(k).options].some(o => o.value === state[k])) state[k] = DEFAULTS[k];
 
@@ -321,14 +337,14 @@ let lbIndex = -1;
 
 function syncControls() {
   $('spot').innerHTML = REGIONS[state.region].spots.map(k => `<option value="${k}">${SPOTS[k].name}</option>`).join('');
-  for (const k of ['region', 'spot', 'layer', 'high', 'bands', 'tz', 'wind']) $(k).value = state[k];
+  for (const k of ['region', 'spot', 'layer', 'high', 'bands', 'tz', 'wind', 'theme']) $(k).value = state[k];
   $('arrows').checked = state.arrows === '1';
   $('high').closest('label').style.display = state.layer === 'waveHs' ? '' : 'none';
 }
 
 function saveUrl() {
   const p = new URLSearchParams();
-  for (const k in state) if (state[k] !== DEFAULTS[k] && !(k === 'spot' && state.spot === REGIONS[state.region].spot)) p.set(k, state[k]);
+  for (const k in state) if (k !== 'theme' && state[k] !== DEFAULTS[k] && !(k === 'spot' && state.spot === REGIONS[state.region].spot)) p.set(k, state[k]);
   history.replaceState(null, '', p.toString() ? '?' + p : location.pathname);
   try { localStorage.setItem(PREFS, JSON.stringify({ ...Object.fromEntries(SAVED.map(k => [k, state[k]])), picks })); } catch {}
 }
@@ -554,6 +570,12 @@ $('region').addEventListener('change', e => {
 $('spot').addEventListener('change', e => { state.spot = picks[state.region] = e.target.value; saveUrl(); loadConditions(); });
 $('wind').addEventListener('change', e => { state.wind = e.target.value; saveUrl(); fillConditions(); });
 $('arrows').addEventListener('change', e => { state.arrows = e.target.checked ? '1' : '0'; render(); });
+$('theme').addEventListener('change', e => {
+  state.theme = e.target.value;
+  if (state.theme === 'auto') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = state.theme;
+  saveUrl();
+});
 
 // ---- Tide (NOAA CO-OPS) and wind/weather (Open-Meteo) for the selected spot ----
 // Each field is null while loading, an Error if it failed, otherwise the parsed data.
